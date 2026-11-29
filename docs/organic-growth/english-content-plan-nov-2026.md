@@ -11,9 +11,10 @@ Attract relevant international visitors through useful automotive diagnostic inf
 
 ## Guardrails
 
-- English is the source language for public technical content. Do not write Tamil-first pages for this worldwide website.
+- English is the single standard language for website content and technical articles.
+- Do not add an automatic translation feature, translation plugin, language selector, or other built-in translation function.
+- Visitors who prefer another language may use translation features provided independently by their browser or search engine. The website itself will remain in English.
 - Keep wording simple and internationally understandable. Retain standard technical terms, DTC codes, ECU names, units, and connector terminology.
-- Do not claim that browser auto-translation is built into the website unless verified. Some browsers offer page translation; a site-wide language selector requires a separate technical assessment and must not be added if it risks existing functionality, performance, or cost.
 - Do not invent search volumes, rankings, traffic, customer results, member activity, or technical specifications.
 - Every technical article must be checked for accuracy before publication. Explain that a DTC identifies a detected condition and does not, by itself, prove a particular part has failed.
 - No fake forum members, fabricated discussions, copied articles, keyword stuffing, or unsolicited promotional links.
@@ -72,13 +73,13 @@ Create a free account to access the member features currently available on ECU F
 
 Do not publish this message until the listed member features and wording have been checked against the live site.
 
-## International language approach
+## Website language standard
 
-- Publish and maintain the original technical article in English.
-- Keep sentences short and avoid slang, idioms, and region-specific abbreviations.
-- Preserve DTC codes, ECU identifiers, units, and standard technical terms during translation.
-- Treat browser-provided translation as an optional visitor-side aid, not a guaranteed website feature.
-- A built-in translation selector or translation plugin is a separate proposal. First verify compatibility, translation quality for technical terms, privacy, recurring cost, page speed, SEO behavior, and rollback safety. If it is complicated or could affect the live site, do not implement it.
+- Keep all website navigation, service descriptions, technical articles, forum interface text, and public information in English.
+- Use clear, professional, internationally understandable English. Avoid slang, unnecessary regional wording, and overly complex sentences.
+- Keep technical names, DTC codes, ECU identifiers, units, and standard automotive terminology accurate and consistent.
+- Do not build or install any automatic translation capability. Do not modify the website to translate pages.
+- Leave visitors free to use their own browser or search-engine translation tools if they want to read the English website in another language.
 
 ## First pilot and measurement
 
