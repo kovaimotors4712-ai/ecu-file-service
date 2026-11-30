@@ -225,3 +225,8 @@ body{line-height:1.55}h1,h2,h3,p,label,button,a{overflow-wrap:break-word}button,
     margin-top: 8px;
   }
 }
+
+/* Preserve readable contrast for the customer private-request history control. */
+#customer-private-request-history-toggle {
+  color:#17201e !important;
+}
