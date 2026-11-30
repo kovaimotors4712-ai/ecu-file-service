@@ -2408,7 +2408,8 @@ test('key diagnostic and service pages provide valid breadcrumb structured data'
     'ecu-fault-code-diagnosis.html',
     'ecu-file-identification-original-backup.html',
     'membership.html',
-    'vehicle-ecu-wiring-diagnostic-guide.html'
+    'vehicle-ecu-wiring-diagnostic-guide.html',
+    'hyundai-i20-ecu-identification-diagnostics.html'
   ];
   for (const file of files) {
     const html = fs.readFileSync(path.join(__dirname, file), 'utf8');
@@ -2418,6 +2419,21 @@ test('key diagnostic and service pages provide valid breadcrumb structured data'
   }
 });
 
+
+test('Hyundai i20 ECU diagnostic guide has vehicle-specific content, safe caveats and internal links', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'hyundai-i20-ecu-identification-diagnostics.html'), 'utf8');
+  assert.match(html, /<title>Hyundai i20 ECU Identification &amp; Diagnostics/);
+  assert.match(html, /rel="canonical" href="https:\/\/ecufileservice\.in\/hyundai-i20-ecu-identification-diagnostics\.html"/);
+  assert.match(html, /"@type":"Article"/);
+  assert.match(html, /"@type":"BreadcrumbList"/);
+  assert.match(html, /engine code, fuel type, transmission/);
+  assert.match(html, /complete assembly\/part number/);
+  assert.match(html, /freeze-frame data/);
+  assert.match(html, /Never guess connector pin numbers/);
+  assert.match(html, /does not provide an i20-specific pinout/);
+  assert.match(html, /vehicle-ecu-wiring-diagnostic-guide\.html/);
+  assert.match(html, /ecu-file-identification-original-backup\.html/);
+});
 
 test('diagnostic and service pages expose FAQ structured data matching their visible FAQ sections', () => {
   const files = [
