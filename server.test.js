@@ -2272,7 +2272,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(customer, /Hide from history/);
   assert.match(customer, /Hide from history/);
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
-  assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#17201e !important/);
+  assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
   assert.match(html, /styles\.css\?v=20261101-message-notifications/);
   assert.match(html, /auth\.js\?v=20261101-message-notifications/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
