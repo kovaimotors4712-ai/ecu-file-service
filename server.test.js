@@ -781,11 +781,11 @@ test('serves customer and admin pages', async () => {
   assert.doesNotMatch(ecuSeo.payload,/<span>DPF &amp; EGR Off<\/span>/);
   assert.match(ecuSeo.payload,/Can workshops outside India submit a request\?/);
   assert.match(airbagSeo.payload,/canonical.*airbag-crash-clear\.html/);
-  assert.match(airbagSeo.payload,/<title>Airbag SRS File Support \| ECU File Service India<\/title>/);
-  assert.match(airbagSeo.payload,/property="og:title" content="Airbag SRS File Support \| ECU File Service India"/);
-  assert.match(airbagSeo.payload,/name="twitter:title" content="Airbag SRS File Support \| ECU File Service India"/);
+  assert.match(airbagSeo.payload,/<title>Airbag Crash Data Reset & SRS File Support \| ECU File Service India<\/title>/);
+  assert.match(airbagSeo.payload,/property="og:title" content="Airbag Crash Data Reset & SRS File Support \| ECU File Service India"/);
+  assert.match(airbagSeo.payload,/name="twitter:title" content="Airbag Crash Data Reset & SRS File Support \| ECU File Service India"/);
   assert.match(airbagSeo.payload,/"name": "International markets"/);
-  assert.match(airbagSeo.payload,/for India &amp; worldwide workshops/);
+  assert.match(airbagSeo.payload,/Airbag Crash Data Reset<br><span>&amp; SRS File Support/);
   assert.match(airbagSeo.payload,/SRS Module File Review/);
   assert.match(airbagSeo.payload,/File work alone does not verify that the complete airbag system is safe/);
   assert.doesNotMatch(airbagSeo.payload,/tested crash-cleared file ready to write back/);
@@ -2272,7 +2272,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(customer, /Hide from history/);
   assert.match(customer, /Hide from history/);
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
-  assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#17201e !important/);
+  assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
   assert.match(html, /styles\.css\?v=20261101-message-notifications/);
   assert.match(html, /auth\.js\?v=20261101-message-notifications/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
