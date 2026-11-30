@@ -572,7 +572,21 @@ async function call(pathname, { method = 'GET', body, token } = {}) {
 test('dynamic DTC landing pages render known generic codes and return 404 for unknown codes', async () => {
   const fixture = [
     { code: 'P0420', title: { en: 'Catalyst Efficiency Below Threshold' }, description: { en: 'The catalyst monitor reports efficiency below its threshold.' }, common_causes: [{ label: { en: 'Catalyst performance issue' } }], symptoms: [{ en: 'Check engine light' }], related_codes: ['P0430'] },
-    { code: 'P2463', title: { en: 'Diesel Particulate Filter Soot Accumulation' }, description: { en: 'Soot accumulation in the diesel particulate filter.' } }
+    { code: 'P2463', title: { en: 'Diesel Particulate Filter Soot Accumulation' }, description: { en: 'Soot accumulation in the diesel particulate filter.' } },
+    { code: 'P0683', title: { en: 'Glow Plug Control Module to PCM Communication' }, description: { en: 'Generic diagnostic reference for P0683.' } },
+    { code: 'P0100', title: { en: 'Mass or Volume Air Flow Circuit' }, description: { en: 'Generic diagnostic reference for P0100.' } },
+    { code: 'U0100', title: { en: 'Lost Communication With ECM/PCM' }, description: { en: 'Generic diagnostic reference for U0100.' } },
+    { code: 'P0087', title: { en: 'Fuel Rail/System Pressure Too Low' }, description: { en: 'Generic diagnostic reference for P0087.' } },
+    { code: 'P0302', title: { en: 'Cylinder 2 Misfire' }, description: { en: 'Generic diagnostic reference for P0302.' } },
+    { code: 'P0303', title: { en: 'Cylinder 3 Misfire' }, description: { en: 'Generic diagnostic reference for P0303.' } },
+    { code: 'P0118', title: { en: 'Engine Coolant Temperature Circuit High' }, description: { en: 'Generic diagnostic reference for P0118.' } },
+    { code: 'P0110', title: { en: 'Intake Air Temperature Sensor Circuit' }, description: { en: 'Generic diagnostic reference for P0110.' } },
+    { code: 'P0202', title: { en: 'Injector Circuit — Cylinder 2' }, description: { en: 'Generic diagnostic reference for P0202.' } },
+    { code: 'P0704', title: { en: 'Clutch Switch Input Circuit' }, description: { en: 'Generic diagnostic reference for P0704.' } },
+    { code: 'U0121', title: { en: 'Lost Communication With ABS Control Module' }, description: { en: 'Generic diagnostic reference for U0121.' } },
+    { code: 'P0504', title: { en: 'Brake Switch A/B Correlation' }, description: { en: 'Generic diagnostic reference for P0504.' } },
+    { code: 'P0501', title: { en: 'Vehicle Speed Sensor Range/Performance' }, description: { en: 'Generic diagnostic reference for P0501.' } },
+    { code: 'P0183', title: { en: 'Fuel Temperature Sensor Circuit High' }, description: { en: 'Generic diagnostic reference for P0183.' } }
   ];
   setTestUpstreamRequest(async (urlValue, options = {}) => {
     if (String(urlValue).includes('/OBDex/generic.min.json')) return response(200, fixture);
@@ -586,6 +600,11 @@ test('dynamic DTC landing pages render known generic codes and return 404 for un
     assert.match(page.payload, /Catalyst performance issue/);
     assert.match(page.payload, /href="\/dtc\/P0430"/);
     assert.match(page.payload, /rel="canonical" href="https:\/\/ecufileservice\.in\/dtc\/P0420"/);
+    for (const code of ['P0683', 'P0100', 'U0100', 'P0087', 'P0302', 'U0121']) {
+      const codePage = await call('/dtc/' + code);
+      assert.equal(codePage.response.status, 200, code);
+      assert.match(codePage.payload, new RegExp('<title>' + code + ' Code:'));
+    }
     const missing = await call('/dtc/P0999');
     assert.equal(missing.response.status, 404);
   } finally {
@@ -853,6 +872,20 @@ test('serves robots.txt and sitemap.xml with correct headers and content', async
   assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0700<\/loc>/);
   assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0741<\/loc>/);
   assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P2463<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0683<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0100<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/U0100<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0087<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0302<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0303<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0118<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0110<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0202<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0704<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/U0121<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0504<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0501<\/loc>/);
+  assert.match(sitemap.payload, /<loc>https:\/\/ecufileservice\.in\/dtc\/P0183<\/loc>/);
   const homepage = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   assert.match(homepage, /href="\/privacy\.html"[^>]*>Privacy Policy<\/a>/);
   assert.match(homepage, /href="\/contact\.html"[^>]*>Contact &amp; Support<\/a>/);
