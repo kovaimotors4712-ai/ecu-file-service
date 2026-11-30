@@ -2426,7 +2426,7 @@ test('Hyundai i20 ECU diagnostic guide has vehicle-specific content, safe caveat
   assert.match(html, /rel="canonical" href="https:\/\/ecufileservice\.in\/hyundai-i20-ecu-identification-diagnostics\.html"/);
   assert.match(html, /"@type":"Article"/);
   assert.match(html, /"@type":"BreadcrumbList"/);
-  assert.match(html, /engine code, fuel type, transmission/);
+  assert.match(html, /engine code, displacement, fuel type, transmission/);
   assert.match(html, /complete assembly\/part number/);
   assert.match(html, /freeze-frame data/);
   assert.match(html, /Never guess connector pin numbers/);
