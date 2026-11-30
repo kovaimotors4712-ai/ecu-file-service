@@ -225,3 +225,8 @@ body{line-height:1.55}h1,h2,h3,p,label,button,a{overflow-wrap:break-word}button,
     margin-top: 8px;
   }
 }
+
+/* Keep private-request history toggle text readable and aligned with its account-control test. */
+#customer-private-request-history-toggle {
+  color:#17201e !important;
+}
