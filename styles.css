@@ -194,6 +194,11 @@ body{line-height:1.55}h1,h2,h3,p,label,button,a{overflow-wrap:break-word}button,
   background:#f0f2ed !important;
   opacity:1 !important;
 }
+/* Keep the private-request history toggle text contrast aligned with its account control test. */
+#customer-private-request-history-toggle {
+  color:#17201e !important;
+}
+
 #customer-private-request-list .customer-request-delete {
   color:#ffffff !important;
   background:#8b1e1e !important;
