@@ -133,6 +133,44 @@
 
       
 
+<section class="pricing-settings" aria-labelledby="site-page-content-title" style="margin-top:28px;display:block">
+  <div><span class="form-kicker">WEBSITE PAGE MANAGEMENT</span><h2 id="site-page-content-title">Page Text & SEO Manager</h2><p>Edit approved text fields on public pages without changing their layout, links, forms, pricing, scripts or checkout. Leave a field blank to restore its built-in text.</p></div>
+  <form id="site-page-content-form" class="pricing-form" style="margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+    <label>Website page<select id="site-page-select" required>
+      <option value="home">Home page</option>
+      <option value="about">About</option>
+      <option value="advertise">Advertise</option>
+      <option value="advertising-quote">Advertising quote</option>
+      <option value="airbag-crash-clear">Airbag Crash Clear</option>
+      <option value="announcements">Announcements</option>
+      <option value="car-diagnostic-help">Car Diagnostic Help</option>
+      <option value="car-electrical-diagnostics">Car Electrical Diagnostics</option>
+      <option value="contact">Contact</option>
+      <option value="dtc-search">DTC Search</option>
+      <option value="ecu-family-identification-guide">ECU Family Identification Guide</option>
+      <option value="ecu-fault-code-diagnosis">ECU Fault Code Diagnosis</option>
+      <option value="ecu-file-identification-original-backup">ECU File Identification</option>
+      <option value="ecu-file-services">ECU File Services</option>
+      <option value="forum">Forum</option>
+      <option value="guides">Guides</option>
+      <option value="hyundai-i20-ecu-identification-diagnostics">Hyundai i20 ECU Guide</option>
+      <option value="international-ecu-file-support">International Support</option>
+      <option value="membership">Membership</option>
+      <option value="privacy">Privacy Policy</option>
+      <option value="store">Software Store</option>
+      <option value="terms">Terms</option>
+      <option value="vehicle-ecu-wiring-diagnostic-guide">Vehicle Wiring Guide</option>
+      <option value="workshops">Workshops</option>
+    </select></label>
+    <label>SEO title<input id="site-page-meta-title" maxlength="70" placeholder="Blank = built-in title"></label>
+    <label style="grid-column:1/-1">SEO description<textarea id="site-page-meta-description" maxlength="180" rows="2" placeholder="Blank = built-in description"></textarea></label>
+    <label>Heading first line<input id="site-page-hero-heading" maxlength="160" placeholder="Blank = built-in heading"></label>
+    <label>Heading highlighted line<input id="site-page-hero-highlight" maxlength="160" placeholder="Blank = built-in highlight"></label>
+    <label style="grid-column:1/-1">Page introduction<textarea id="site-page-hero-intro" maxlength="1000" rows="3" placeholder="Blank = built-in introduction"></textarea></label>
+    <div style="grid-column:1/-1"><button class="button button-dark" type="submit">Save page text →</button><p id="site-page-content-message" class="admin-message" role="status" aria-live="polite"></p><p class="admin-section-help">Text only. No HTML or code is accepted. Public pages use the saved text after refresh; Google may take time to recrawl updated metadata.</p></div>
+  </form>
+</section>
+
 <section class="pricing-settings" aria-labelledby="software-products-title" style="margin-top:28px;display:block">
 <div class="admin-software-heading"><span class="form-kicker">SOFTWARE STORE</span><h2 id="software-products-title">Software Store</h2><p>Add, edit and manage software listings.</p></div>
 <details class="admin-software-form-details"><summary>＋ Add / edit software</summary>
