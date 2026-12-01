@@ -2118,14 +2118,14 @@ async function handleAdminCentralModeration(request, response, url) {
       else if (action === 'edit') {
         const name=cleanSiteText(body.title,120), description=cleanSiteText(body.body,2000);
         const serviceText=cleanSiteText(body.services,3000);
-        const services=serviceText?serviceText.split(/\\r?\\n/).map(value=>cleanSiteText(value,80)).filter(Boolean).slice(0,30):[];
+        const services=serviceText?serviceText.split(/\r?\n/).map(value=>cleanSiteText(value,80)).filter(Boolean).slice(0,30):[];
         const address=cleanSiteText(body.address,300), city=cleanSiteText(body.city,100);
         const state=cleanSiteText(body.state,100), pincode=cleanSiteText(body.pincode,6);
         const openingHours=cleanSiteText(body.opening_hours,500);
         if (name.length<2 || description.length<10 || address.length<5 || city.length<2 || state.length<2) {
           jsonResponse(response,400,{error:'Enter a valid workshop name, description, address, city and state.'}); return true;
         }
-        if (!/^\\d{6}$/.test(pincode)) { jsonResponse(response,400,{error:'Workshop postal code must contain exactly six digits.'}); return true; }
+        if (!/^\d{6}$/.test(pincode)) { jsonResponse(response,400,{error:'Workshop postal code must contain exactly six digits.'}); return true; }
         payload={name,description,services,address,city,state,pincode,opening_hours:openingHours,updated_at:new Date().toISOString()};
       } else { jsonResponse(response,400,{error:'Workshop listings can be edited, suspended or restored here.'}); return true; }
     } else if (type === 'workshop_reviews') {
