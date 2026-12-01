@@ -2652,3 +2652,14 @@ test('Forum permanent deletion uses the central audited API without removing Mod
   assert.doesNotMatch(forum,/api\.rest\(table \+ '\?id=eq\.' \+ encodeURIComponent\(targetId\), \{ method: 'DELETE'/);
   assert.match(server,/writeCentralAdminAudit\(admin,action,type,id/);
 });
+
+
+test('Workshop directory moderation uses the central audited API', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
+  assert.match(page,/fetch\('\/api\/admin\/moderation'/);
+  assert.match(page,/type:contentType,action:moderationAction,id/);
+  assert.doesNotMatch(page,/api\.rest\('community_admin_audit'/);
+  assert.match(server,/action === 'reject'\) payload=\{status:'rejected',is_verified:false/);
+  assert.match(server,/writeCentralAdminAudit\(admin,action,type,id/);
+});
