@@ -2620,3 +2620,23 @@ test('member presence uses authenticated server identity and keeps the table pri
   assert.match(migration,/grant all on table public\.member_presence to service_role/i);
   assert.doesNotMatch(migration,/inet|user_agent|device_fingerprint|page_path/i);
 });
+
+
+test('owner approval rules hold only new community content for manual review', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201181000_owner_content_policies.sql'),'utf8');
+  assert.match(server,/async function handleAdminContentPolicies/);
+  assert.match(server,/const admin=await requireAdmin\(request\)/);
+  assert.match(server,/site_owner_content_policies/);
+  assert.match(admin,/owner-content-policy-list/);
+  assert.match(migration,/approval_required boolean not null default false/i);
+  assert.match(migration,/before insert on public\.forum_topics/i);
+  assert.match(migration,/before insert on public\.forum_replies/i);
+  assert.match(migration,/before insert on public\.forum_chat_messages/i);
+  assert.match(migration,/before insert on public\.workshops/i);
+  assert.match(migration,/before insert on public\.workshop_reviews/i);
+  assert.match(migration,/new\.is_hidden := true/i);
+  assert.match(migration,/new\.status := 'pending'/i);
+  assert.match(migration,/existing content is not changed/i);
+});
