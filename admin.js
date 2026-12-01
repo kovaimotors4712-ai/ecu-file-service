@@ -1131,18 +1131,7 @@
   const adminForumForm = document.querySelector('#admin-forum-post-form');
   const adminForumCategory = document.querySelector('#admin-forum-category');
   const adminForumMessage = document.querySelector('#admin-forum-post-message');
-  const adminForumFirstNames = ['Arun','Kumar','Vijay','Ravi','Prakash','Suresh','Karthik','Manoj','Rahul','Ajay','Naveen','Dinesh','Santhosh','Imran','Farhan','Sanjay'];
-  const adminForumInitials = ['A','B','C','D','K','M','P','R','S','V'];
-  function randomForumDisplayName() {
-    const first = adminForumFirstNames[Math.floor(Math.random() * adminForumFirstNames.length)];
-    const initial = adminForumInitials[Math.floor(Math.random() * adminForumInitials.length)];
-    const suffix = String(Math.floor(100 + Math.random() * 900));
-    return first + ' ' + initial + '. ' + suffix;
-  }
-  function generateForumDisplayNames() {
-    document.querySelector('#admin-forum-question-name').value = randomForumDisplayName();
-    document.querySelector('#admin-forum-answer-name').value = randomForumDisplayName();
-  }
+  const adminForumPublisherName = 'ECU File Service India';
   async function loadAdminForumCategories() {
     if (!adminForumCategory) return;
     try {
@@ -1155,9 +1144,7 @@
       adminForumMessage.classList.add('admin-error');
     }
   }
-  document.querySelector('#admin-forum-generate-names')?.addEventListener('click', generateForumDisplayNames);
   if (adminForumForm) {
-    generateForumDisplayNames();
     adminForumForm.addEventListener('submit', async function(event) {
       event.preventDefault();
       const session = backend.getSession();
@@ -1172,10 +1159,8 @@
       const title = String(data.get('title') || '').trim();
       const question = String(data.get('question') || '').trim();
       const answer = String(data.get('answer') || '').trim();
-      const questionName = String(data.get('question_name') || '').trim();
-      const answerName = String(data.get('answer_name') || '').trim();
-      if (!categoryId || title.length < 8 || title.length > 160 || question.length < 20 || question.length > 12000 || !answer || answer.length > 8000 || !questionName || !answerName) {
-        adminForumMessage.textContent = 'Complete the category, title, question, answer and both display names.';
+      if (!categoryId || title.length < 8 || title.length > 160 || question.length < 20 || question.length > 12000 || !answer || answer.length > 8000) {
+        adminForumMessage.textContent = 'Complete the category, title, question and answer.';
         adminForumMessage.classList.add('admin-error');
         return;
       }
@@ -1191,15 +1176,14 @@
             p_title: title,
             p_question: question,
             p_answer: answer,
-            p_question_name: questionName,
-            p_answer_name: answerName
+            p_question_name: adminForumPublisherName,
+            p_answer_name: adminForumPublisherName
           }
         });
-        adminForumMessage.textContent = 'Question and answer published successfully. Both display names are editorial pseudonyms.';
+        adminForumMessage.textContent = 'Question and answer published under ECU File Service India.';
         adminForumForm.elements.namedItem('title').value = '';
         adminForumForm.elements.namedItem('question').value = '';
         adminForumForm.elements.namedItem('answer').value = '';
-        if (document.querySelector('#admin-forum-new-names').checked) generateForumDisplayNames();
       } catch (error) {
         adminForumMessage.textContent = error.message || 'Forum post could not be published.';
         adminForumMessage.classList.add('admin-error');
