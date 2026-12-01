@@ -2679,10 +2679,10 @@ test('owner approval rules hold only new community content for manual review', (
   assert.match(migration,/create policy workshops_owner_insert_pending[\s\S]*status = case/i);
   assert.match(migration,/create policy workshop_reviews_owner_insert[\s\S]*status = case/i);
   assert.match(migration,/existing content is not changed/i);
-  assert.match(migration,/function public\\.apply_owner_hidden_content_policy\\(\\)[\\s\\S]*set search_path = ''/i);
-  assert.match(migration,/function public\\.apply_owner_pending_content_policy\\(\\)[\\s\\S]*set search_path = ''/i);
-  assert.match(migration,/revoke all on function public\\.apply_owner_hidden_content_policy\\(\\) from public, anon, authenticated/i);
-  assert.match(migration,/revoke all on function public\\.apply_owner_pending_content_policy\\(\\) from public, anon, authenticated/i);
+  assert.match(migration,/function public\.apply_owner_hidden_content_policy\(\)[\s\S]*set search_path = ''/i);
+  assert.match(migration,/function public\.apply_owner_pending_content_policy\(\)[\s\S]*set search_path = ''/i);
+  assert.match(migration,/revoke all on function public\.apply_owner_hidden_content_policy\(\) from public, anon, authenticated/i);
+  assert.match(migration,/revoke all on function public\.apply_owner_pending_content_policy\(\) from public, anon, authenticated/i);
   assert.match(forum,/Topic submitted for approval/);
   assert.match(forum,/Reply submitted for approval/);
   assert.match(forum,/Message submitted for approval/);
