@@ -1028,7 +1028,7 @@
       const hidden=item.is_hidden===true||item.status==='hidden'||(type==='forum_categories'&&item.is_active===false)||(type==='workshops'&&['suspended','rejected'].includes(item.status));
       const isResolved=['resolved','dismissed'].includes(item.status);
       const canHide=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews','workshops'].includes(type);
-      const canEdit=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews'].includes(type);
+      const canEdit=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews','workshops'].includes(type);
       const lockAction=type==='forum_topics'?'<button type="button" class="button button-ghost" data-central-action="'+(item.is_locked?'unlock':'lock')+'" data-central-type="'+type+'" data-central-id="'+id+'">'+(item.is_locked?'Unlock topic':'Lock topic')+'</button>':'';
       const reportActions=isReport&&!isResolved?((type==='workshop_reports'?'<button type="button" class="button button-ghost" data-central-action="investigate" data-central-type="'+type+'" data-central-id="'+id+'">Investigate</button>':'')+'<button type="button" class="button button-ghost" data-central-action="resolve" data-central-type="'+type+'" data-central-id="'+id+'">Resolve</button><button type="button" class="button button-ghost" data-central-action="dismiss" data-central-type="'+type+'" data-central-id="'+id+'">Dismiss</button>'):'';
       const visibilityAction=type==='workshop_reviews'?(item.status==='pending'?'publish':hidden?'restore':'hide'):type==='workshops'?(item.status==='approved'?'hide':hidden?'restore':'publish'):(hidden?'restore':'hide');
@@ -1037,7 +1037,7 @@
       const editAction=canEdit?'<button type="button" class="button button-ghost" data-central-action="edit" data-central-type="'+type+'" data-central-id="'+id+'">Edit</button>':'';
       const removeAction=['workshops','forum_categories'].includes(type)?'':'<button type="button" class="button button-ghost" style="border-color:#b91c1c;color:#b91c1c" data-central-action="delete" data-central-type="'+type+'" data-central-id="'+id+'">Delete</button>';
       const reporter=isReport&&item.reporter_id?'<small>Reported by member ID: '+escape(item.reporter_id)+'</small>':'';
-      return '<article data-central-id="'+id+'" data-current-title="'+escape(item.title||item.name||'')+'" data-current-body="'+escape(item.body||item.description||'')+'" style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><strong>'+label+'</strong><span>'+status+'</span></div><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">'+preview+'</p>'+reporter+'<small>'+escape(date)+' · ID: '+id+'</small><div style="display:flex;gap:8px;flex-wrap:wrap">'+visibilityActions+editAction+lockAction+reportActions+removeAction+'</div></article>';
+      return '<article data-central-id="'+id+'" data-current-title="'+escape(item.title||item.name||'')+'" data-current-body="'+escape(item.body||item.description||'')+'" data-current-services="'+escape(item.services||'')+'" data-current-address="'+escape(item.address||'')+'" data-current-city="'+escape(item.city||'')+'" data-current-state="'+escape(item.state||'')+'" data-current-pincode="'+escape(item.pincode||'')+'" data-current-hours="'+escape(item.opening_hours||'')+'" style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><strong>'+label+'</strong><span>'+status+'</span></div><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">'+preview+'</p>'+reporter+'<small>'+escape(date)+' · ID: '+id+'</small><div style="display:flex;gap:8px;flex-wrap:wrap">'+visibilityActions+editAction+lockAction+reportActions+removeAction+'</div></article>';
     }).join('');
   }
   function renderCentralAudit(items) {
@@ -1085,14 +1085,28 @@
     if(action==='edit') {
       const card=moderationList.querySelector('[data-central-id="'+CSS.escape(id)+'"]')?.closest('article');
       const current=card?.dataset.currentBody||'';
-      const next=prompt('Edit the content:',current);
-      if(next===null)return;
-      if(itemType==='forum_categories'||itemType==='forum_topics'||itemType==='workshop_reviews') {
-        const currentTitle=card?.dataset.currentTitle||'';
-        const title=prompt('Edit the title:',currentTitle);
-        if(title===null)return;
-        body.title=title;body.body=next;
-      } else body.body=next;
+      if(itemType==='workshops') {
+        const ask=(label,key)=>prompt('Edit workshop '+label+':',card?.dataset[key]||'');
+        const name=ask('name','currentTitle'); if(name===null)return;
+        const description=ask('description','currentBody'); if(description===null)return;
+        const services=ask('services','currentServices'); if(services===null)return;
+        const address=ask('address','currentAddress'); if(address===null)return;
+        const city=ask('city','currentCity'); if(city===null)return;
+        const state=ask('state','currentState'); if(state===null)return;
+        const pincode=ask('postal code','currentPincode'); if(pincode===null)return;
+        const openingHours=ask('opening hours','currentHours'); if(openingHours===null)return;
+        body.title=name;body.body=description;body.services=services;body.address=address;
+        body.city=city;body.state=state;body.pincode=pincode;body.opening_hours=openingHours;
+      } else {
+        const next=prompt('Edit the content:',current);
+        if(next===null)return;
+        if(itemType==='forum_categories'||itemType==='forum_topics'||itemType==='workshop_reviews') {
+          const currentTitle=card?.dataset.currentTitle||'';
+          const title=prompt('Edit the title:',currentTitle);
+          if(title===null)return;
+          body.title=title;body.body=next;
+        } else body.body=next;
+      }
     }
     if(type==='workshop_reports'&&(action==='resolve'||action==='dismiss'||action==='investigate')) {
       const note=prompt('Optional moderation note (leave blank if not needed):','');
