@@ -2707,8 +2707,8 @@ test('Workshop registration does not require a public contact number and legacy 
   const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
   const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
   assert.match(migration,/alter column phone drop not null/i);
-  assert.match(migration,/revoke select on table public\\.workshops from anon, authenticated/i);
-  assert.match(migration,/grant select \\([\\s\\S]*opening_hours[\\s\\S]*\\) on table public\\.workshops to anon, authenticated/i);
+  assert.match(migration,/revoke select on table public\.workshops from anon, authenticated/i);
+  assert.match(migration,/grant select \([\s\S]*opening_hours[\s\S]*\) on table public\.workshops to anon, authenticated/i);
   assert.match(page,/name="pincode"/);
   assert.doesNotMatch(page,/name="phone"|name="whatsapp"|name="website_url"/i);
   assert.match(verification,/anon_can_read_workshop_phone/);
