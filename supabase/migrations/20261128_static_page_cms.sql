@@ -1,5 +1,8 @@
 -- Structured content for a fixed set of low-risk public information pages.
 -- This migration is intentionally not applied to any live database.
+-- Keep DDL atomic so a failed setup cannot leave a partially configured table.
+begin;
+
 create table if not exists public.site_page_content (
   page_key text primary key check (page_key in (
     'about',
@@ -28,3 +31,5 @@ grant select, insert, update on table public.site_page_content to service_role;
 
 comment on table public.site_page_content is
   'Admin-managed structured supplemental content for an explicit allowlist of public information pages. No arbitrary HTML or scripts are stored.';
+
+commit;
