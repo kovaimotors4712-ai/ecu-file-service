@@ -2774,6 +2774,8 @@ test('Website Page Text Manager uses allowlisted plain-text fields and excludes 
   assert.match(client,/\/api\/site-page-content\?slug=/);
   assert.match(auth,/site-page-content\.js/);
   assert.match(client,/textContent/);
+  assert.match(server,/site-page-content\.js/);
+  assert.match(server,/const publicFiles = new Set\([\s\S]*site-page-content\.js/);
   assert.doesNotMatch(client,/innerHTML/);
   assert.match(migration,/create table if not exists public\.site_page_content/i);
   assert.match(migration,/revoke all on table public\.site_page_content from anon, authenticated/i);
