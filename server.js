@@ -2365,6 +2365,67 @@ async function handleAdminMemberActivity(request,response){
   return true;
 }
 
+const SITE_PAGE_SLUGS = ['home','about','advertise','advertising-quote','airbag-crash-clear','announcements','car-diagnostic-help','car-electrical-diagnostics','contact','dtc-search','ecu-family-identification-guide','ecu-fault-code-diagnosis','ecu-file-identification-original-backup','ecu-file-services','forum','guides','hyundai-i20-ecu-identification-diagnostics','international-ecu-file-support','membership','privacy','store','terms','vehicle-ecu-wiring-diagnostic-guide','workshops'];
+const SITE_PAGE_CONTENT_LIMITS = {meta_title:70,meta_description:180,hero_heading:160,hero_highlight:160,hero_intro:1000};
+function sanitizeSitePageContent(value){
+  const out={};
+  for(const [key,limit] of Object.entries(SITE_PAGE_CONTENT_LIMITS)){
+    if(typeof value?.[key]!=='string')continue;
+    const text=cleanSiteText(value[key],limit);
+    if(text)out[key]=text;
+  }
+  return out;
+}
+async function handlePublicSitePageContent(request,response,url){
+  if(request.method!=='GET'){jsonResponse(response,405,{error:'Method Not Allowed'});return true;}
+  const slug=String(url.searchParams.get('slug')||'');
+  if(!SITE_PAGE_SLUGS.includes(slug)){jsonResponse(response,400,{error:'Unknown website page.'});return true;}
+  if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Website page content is unavailable.'});return true;}
+  const result=await supabaseRequest(serviceToken(),'rest/v1/site_page_content?select=content&page_slug=eq.'+encodeURIComponent(slug)+'&limit=1',{timeoutMs:10000});
+  if(!result.ok){jsonResponse(response,503,{error:'Website page content is not configured yet.'});return true;}
+  const row=(await result.json())?.[0]||{};
+  jsonResponse(response,200,{content:sanitizeSitePageContent(row.content||{})});
+  return true;
+}
+async function handleAdminSitePageContent(request,response){
+  const admin=await requireAdmin(request);
+  if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
+  if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Website page content management is unavailable.'});return true;}
+  const token=serviceToken();
+  if(request.method==='GET'){
+    const result=await supabaseRequest(token,'rest/v1/site_page_content?select=page_slug,content,updated_at&order=page_slug.asc',{timeoutMs:12000});
+    if(!result.ok){jsonResponse(response,503,{error:'Website page content is not configured yet. Apply the page content migration first.'});return true;}
+    jsonResponse(response,200,{pages:(await result.json()).map(row=>({page_slug:row.page_slug,content:sanitizeSitePageContent(row.content||{}),updated_at:row.updated_at||null}))});
+    return true;
+  }
+  if(request.method==='PATCH'){
+    try{
+      const body=await readJson(request,10000);
+      const slug=String(body.page_slug||'');
+      if(!SITE_PAGE_SLUGS.includes(slug)){jsonResponse(response,400,{error:'Choose a supported website page.'});return true;}
+      if(!body.content||typeof body.content!=='object'||Array.isArray(body.content)){jsonResponse(response,400,{error:'Enter valid page text fields.'});return true;}
+      const submitted=sanitizeSitePageContent(body.content);
+      const existing=await supabaseRequest(token,'rest/v1/site_page_content?select=content&page_slug=eq.'+encodeURIComponent(slug)+'&limit=1',{timeoutMs:10000});
+      if(!existing.ok){jsonResponse(response,503,{error:'Website page content is not configured yet. Apply the page content migration first.'});return true;}
+      const current=(await existing.json())?.[0]?.content||{};
+      const merged={...sanitizeSitePageContent(current)};
+      for(const key of Object.keys(SITE_PAGE_CONTENT_LIMITS)){
+        if(typeof body.content[key]==='string'&&!String(body.content[key]).trim())delete merged[key];
+        else if(Object.prototype.hasOwnProperty.call(submitted,key))merged[key]=submitted[key];
+      }
+      const saved=await supabaseRequest(token,'rest/v1/site_page_content?on_conflict=page_slug&select=page_slug,content,updated_at',{
+        method:'POST',prefer:'resolution=merge-duplicates,return=representation',
+        body:{page_slug:slug,content:merged,updated_at:new Date().toISOString(),updated_by:admin.id},timeoutMs:12000
+      });
+      if(!saved.ok){jsonResponse(response,502,{error:'Website page text could not be saved.'});return true;}
+      const auditLogged=await writeCentralAdminAudit(admin,'update','site_page',null,{page_slug:slug,fields:Object.keys(submitted)});
+      jsonResponse(response,200,{saved:true,auditLogged,page:(await saved.json())?.[0]||{page_slug:slug,content:merged}});
+      return true;
+    }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Website page text could not be saved.'});return true;}
+  }
+  jsonResponse(response,405,{error:'Method Not Allowed'});return true;
+}
+
 let dtcReferenceCache = null;
 let dtcReferencePromise = null;
 const DTC_REFERENCE_URL = 'https://foerbsnavi.github.io/OBDex/generic.min.json';
@@ -2520,6 +2581,8 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/admin/software-products') return handleAdminSoftwareProducts(request, response);
   if (url.pathname === '/api/member-presence' || url.pathname === '/api/admin/member-presence') return handleMemberPresence(request, response);
   if (url.pathname === '/api/admin/member-activity') return handleAdminMemberActivity(request, response);
+  if (url.pathname === '/api/site-page-content') return handlePublicSitePageContent(request, response, url);
+  if (url.pathname === '/api/admin/site-page-content') return handleAdminSitePageContent(request, response);
   if (url.pathname === '/api/admin/content-policies') return handleAdminContentPolicies(request, response);
   if (url.pathname === '/api/admin/users') return handleAdminUsers(request, response);
   if (url.pathname === '/api/admin/moderation') return handleAdminCentralModeration(request, response, url);
