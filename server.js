@@ -2048,7 +2048,7 @@ async function handleAdminCentralModeration(request, response, url) {
     const id = String(body.id || '');
     const resource = CENTRAL_MODERATION_RESOURCES[type];
     if (!resource || !CENTRAL_MODERATION_ID.test(id)) { jsonResponse(response,400,{error:'Choose valid content and a valid item.'}); return true; }
-    const supported = ['hide','restore','delete','edit','resolve','dismiss','investigate','publish'];
+    const supported = ['hide','restore','delete','edit','resolve','dismiss','investigate','publish','lock','unlock'];
     if (!supported.includes(action)) { jsonResponse(response,400,{error:'Unsupported moderation action.'}); return true; }
 
     const endpoint = 'rest/v1/'+resource.table+'?id=eq.'+encodeURIComponent(id);
@@ -2062,6 +2062,8 @@ async function handleAdminCentralModeration(request, response, url) {
     } else if (type === 'forum_topics' || type === 'forum_replies') {
       if (action === 'hide') payload = { is_hidden:true };
       else if (action === 'restore') payload = { is_hidden:false };
+      else if (type === 'forum_topics' && action === 'lock') payload = { is_locked:true };
+      else if (type === 'forum_topics' && action === 'unlock') payload = { is_locked:false };
       else if (action === 'edit') {
         if (type === 'forum_topics') {
           const title=cleanSiteText(body.title,160), text=cleanSiteText(body.body,12000);
