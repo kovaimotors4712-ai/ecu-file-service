@@ -219,17 +219,25 @@
     const reportId = button.getAttribute('data-report-id');
     button.disabled = true;
     try {
+      const session = api && api.getSession ? api.getSession() : null;
+      const token = session && session.access_token;
+      if (!token) throw new Error('Moderator sign-in expired. Please sign in again.');
+      const submitCentralAction = async function(type, centralAction, id, extra) {
+        const response = await fetch('/api/admin/moderation', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ type: type, action: centralAction, id: id }, extra || {}))
+        });
+        let result = {};
+        try { result = await response.json(); } catch (_) {}
+        if (!response.ok) throw new Error(result.error || 'Moderation action could not be saved.');
+        return result;
+      };
+
       if (action === 'resolve-report' && validUuid(reportId)) {
-        await api.rest('forum_reports?id=eq.' + encodeURIComponent(reportId), {
-          method: 'PATCH',
-          body: { status: 'resolved', resolved_by: user.id, resolved_at: new Date().toISOString() },
-          prefer: 'return=minimal'
-        });
+        await submitCentralAction('forum_reports', 'resolve', reportId);
       } else if ((action === 'hide-topic' || action === 'hide-reply') && validUuid(targetId)) {
-        const table = action === 'hide-topic' ? 'forum_topics' : 'forum_replies';
-        await api.rest(table + '?id=eq.' + encodeURIComponent(targetId), {
-          method: 'PATCH', body: { is_hidden: true }, prefer: 'return=minimal'
-        });
+        await submitCentralAction(action === 'hide-topic' ? 'forum_topics' : 'forum_replies', 'hide', targetId);
       } else if ((action === 'edit-topic' || action === 'edit-reply') && validUuid(targetId)) {
         const isTopic = action === 'edit-topic';
         const table = isTopic ? 'forum_topics' : 'forum_replies';
@@ -242,20 +250,20 @@
         if (body === null) return;
         if (isTopic && (title.trim().length < 8 || title.trim().length > 160)) throw new Error('Topic title must be 8–160 characters');
         if (body.trim().length < (isTopic ? 20 : 2) || body.trim().length > (isTopic ? 12000 : 8000)) throw new Error('Content length is invalid');
-        await api.rest(table + '?id=eq.' + encodeURIComponent(targetId), {
-          method: 'PATCH', body: isTopic ? { title: title.trim(), body: body.trim(), updated_at: new Date().toISOString() } : { body: body.trim(), updated_at: new Date().toISOString() }, prefer: 'return=minimal'
-        });
+        await submitCentralAction(isTopic ? 'forum_topics' : 'forum_replies', 'edit', targetId, isTopic
+          ? { title: title.trim(), body: body.trim() }
+          : { body: body.trim() });
       } else if ((action === 'delete-topic' || action === 'delete-reply') && validUuid(targetId)) {
         if (!window.confirm('Permanently delete this ' + (action === 'delete-topic' ? 'topic and its replies' : 'reply') + '? This cannot be undone.')) return;
+        // Keep the existing direct delete path for now: its Moderator permission differs from
+        // the central API's Admin-only permanent-delete policy. Do not silently change access.
         const table = action === 'delete-topic' ? 'forum_topics' : 'forum_replies';
         await api.rest(table + '?id=eq.' + encodeURIComponent(targetId), { method: 'DELETE', prefer: 'return=minimal' });
       } else if (action === 'lock-topic' && validUuid(targetId)) {
         const topic = await api.rest('forum_topics?select=id,is_locked&id=eq.' + encodeURIComponent(targetId) + '&limit=1');
         const row = Array.isArray(topic) ? topic[0] : null;
         if (!row) throw new Error('Topic not found');
-        await api.rest('forum_topics?id=eq.' + encodeURIComponent(targetId), {
-          method: 'PATCH', body: { is_locked: !row.is_locked }, prefer: 'return=minimal'
-        });
+        await submitCentralAction('forum_topics', row.is_locked ? 'unlock' : 'lock', targetId);
       } else {
         throw new Error('Invalid moderation action');
       }
