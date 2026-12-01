@@ -255,10 +255,8 @@
           : { body: body.trim() });
       } else if ((action === 'delete-topic' || action === 'delete-reply') && validUuid(targetId)) {
         if (!window.confirm('Permanently delete this ' + (action === 'delete-topic' ? 'topic and its replies' : 'reply') + '? This cannot be undone.')) return;
-        // Keep the existing direct delete path for now: its Moderator permission differs from
-        // the central API's Admin-only permanent-delete policy. Do not silently change access.
-        const table = action === 'delete-topic' ? 'forum_topics' : 'forum_replies';
-        await api.rest(table + '?id=eq.' + encodeURIComponent(targetId), { method: 'DELETE', prefer: 'return=minimal' });
+        const type = action === 'delete-topic' ? 'forum_topics' : 'forum_replies';
+        await submitCentralAction(type, 'delete', targetId, { confirmPermanentDelete: true });
       } else if (action === 'lock-topic' && validUuid(targetId)) {
         const topic = await api.rest('forum_topics?select=id,is_locked&id=eq.' + encodeURIComponent(targetId) + '&limit=1');
         const row = Array.isArray(topic) ? topic[0] : null;
