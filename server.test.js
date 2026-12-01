@@ -2615,6 +2615,7 @@ test('member presence uses authenticated server identity and keeps the table pri
   const auth = fs.readFileSync(path.join(__dirname,'auth.js'),'utf8');
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
   const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201180000_member_presence.sql'),'utf8');
+  const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
   assert.match(server,/async function handleMemberPresence/);
   assert.match(server,/const member=await requireCustomer\(request\)/);
   assert.match(server,/const admin=await requireAdmin\(request\)/);
@@ -2632,6 +2633,8 @@ test('member presence uses authenticated server identity and keeps the table pri
   assert.match(admin,/memberPresenceById/);
   assert.match(migration,/primary key \(user_id, session_id\)/i);
   assert.match(migration,/is_online boolean not null default true/i);
+  assert.match(verification,/presence_has_tab_session_id/);
+  assert.match(verification,/presence_has_online_flag/);
   assert.match(migration,/enable row level security/i);
   assert.match(migration,/revoke all on table public\.member_presence from anon, authenticated/i);
   assert.match(migration,/grant all on table public\.member_presence to service_role/i);
