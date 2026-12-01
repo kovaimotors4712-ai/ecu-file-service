@@ -100,9 +100,7 @@
 <label class="wide">Services offered<input name="services" required maxlength="300" placeholder="General repair, ECU diagnostics, electrical"></label>
 <label class="wide">Full address<input name="address" required minlength="5" maxlength="300"></label>
 <label>City<input name="city" required minlength="2" maxlength="100"></label><label>State<input name="state" value="Tamil Nadu" required maxlength="100"></label>
-<label>PIN code<input name="pincode" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label><label>Phone<input name="phone" required maxlength="25" placeholder="+91…"></label>
-<label>Website (optional)<input name="website_url" type="url" placeholder="https://…"></label>
-<label class="wide">Opening hours<input name="opening_hours" maxlength="500" placeholder="e.g. Mon–Sat, 9:00–18:00"></label>
+<label>PIN code<input name="pincode" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label><label class="wide">Opening hours<input name="opening_hours" maxlength="500" placeholder="e.g. Mon–Sat, 9:00–18:00"></label>
 <label class="wide">Workshop description<textarea name="description" maxlength="2000" placeholder="Describe your services and experience"></textarea></label>
 </div><button class="w-button" type="submit">Submit for review</button><p id="register-message" class="w-message" aria-live="polite"></p></form></div>
 <div class="w-panel"><h2>Customer feedback</h2><p class="w-message">Choose a listed workshop to leave a rating or report a concern. Reviews are moderated; do not post private vehicle or customer information.</p><p id="feedback-message" class="w-message"></p></div>
@@ -144,7 +142,6 @@ const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 let user=null, isAdmin=false, workshops=[];
 function msg(el,t,error){if(!el)return;el.textContent=t||'';el.classList.toggle('error',!!error);}
 function signedUser(){try{return api&&api.getSession()?api.getSession().user:null;}catch(_){return null;}}
-function urlSafe(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch(_){return false;}}
 async function load(){
  user=signedUser();isAdmin=!!(user&&user.app_metadata&&['admin','moderator'].includes(String(user.app_metadata.role||'').toLowerCase()));
  $('#admin-panel').hidden=!isAdmin;
@@ -172,9 +169,8 @@ $('#search-city').addEventListener('keydown',e=>{if(e.key==='Enter')render();});
 $('#search-pin').addEventListener('input',()=>{if($('#search-pin').value.length===6)render();});
 $('#workshop-form').addEventListener('submit',async e=>{
  e.preventDefault();user=signedUser();if(!user)return msg($('#register-message'),'Sign in first using your existing site account, then submit the listing.',true);
- const f=new FormData(e.currentTarget),name=String(f.get('name')||'').trim(),phone=String(f.get('phone')||'').trim(),website=String(f.get('website_url')||'').trim();
- if(website&&!urlSafe(website))return msg($('#register-message'),'Website links must use HTTPS.',true);
- const payload={owner_id:user.id,name,description:String(f.get('description')||'').trim(),services:String(f.get('services')||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,30),address:String(f.get('address')||'').trim(),city:String(f.get('city')||'').trim(),state:String(f.get('state')||'Tamil Nadu').trim(),pincode:String(f.get('pincode')||'').trim(),phone,website_url:website||null,opening_hours:String(f.get('opening_hours')||'').trim(),status:'pending',is_verified:false};
+ const f=new FormData(e.currentTarget),name=String(f.get('name')||'').trim();
+ const payload={owner_id:user.id,name,description:String(f.get('description')||'').trim(),services:String(f.get('services')||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,30),address:String(f.get('address')||'').trim(),city:String(f.get('city')||'').trim(),state:String(f.get('state')||'Tamil Nadu').trim(),pincode:String(f.get('pincode')||'').trim(),opening_hours:String(f.get('opening_hours')||'').trim(),status:'pending',is_verified:false};
  const btn=e.currentTarget.querySelector('button[type=submit]');btn.disabled=true;
  try{await api.rest('workshops',{method:'POST',body:payload,prefer:'return=minimal'});e.currentTarget.reset();msg($('#register-message'),'Submitted. Your workshop will appear publicly after moderator review.');}
  catch(err){msg($('#register-message'),'Could not submit. Sign in again and check the required details. '+String(err.message||'').slice(0,120),true);}
