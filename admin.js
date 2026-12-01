@@ -962,7 +962,7 @@
     if(!token)throw new Error('Admin sign-in expired. Please sign in again.');
     const selectedType=moderationFilter?.value||'all';
     const requestType=method==='GET'&&['forum_reports','workshop_reports'].includes(selectedType)?'all':selectedType;
-    const url='/api/admin/moderation'+(method==='GET'?'?type='+encodeURIComponent(requestType)+'&limit=60':'');
+    const url='/api/admin/moderation'+(method==='GET'?'?type='+encodeURIComponent(requestType)+'&limit=100':'');
     const response=await fetch(url,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     const result=await parseJson(response);
     if(!response.ok)throw new Error(result.error||'Moderation request failed.');
@@ -1037,7 +1037,7 @@
       centralModerationItems=Array.isArray(result.items)?result.items:[];
       renderCentralModeration(centralModerationItems);
       renderCentralAudit(result.audit||[]);
-      moderationMessage.textContent='Loaded '+(result.items?.length||0)+' records. Hidden content remains stored and can be restored.';
+      moderationMessage.textContent='Loaded '+(result.items?.length||0)+' records (up to 100 per content type). Older records may not appear yet. Hidden content remains stored and can be restored.';
     } catch(error) {
       moderationList.textContent='Moderation records could not be loaded.';
       moderationMessage.textContent=error.message;
