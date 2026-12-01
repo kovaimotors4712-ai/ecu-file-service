@@ -113,11 +113,14 @@
   function formatINR(paise) { return new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', minimumFractionDigits:0, maximumFractionDigits:2 }).format(Number(paise || 0) / 100); }
   function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
 
-  let memberPresenceTimer = null;
   let memberPresenceInFlight = false;
-  async function sendMemberPresence(eventName = 'heartbeat', keepalive = false) {
+  let lastMemberPresenceSentAt = 0;
+  async function sendMemberPresence(eventName = 'heartbeat', keepalive = false, force = false) {
+    const now = Date.now();
     if (memberPresenceInFlight || !session?.user?.id) return;
+    if (!force && eventName === 'heartbeat' && now - lastMemberPresenceSentAt < 60000) return;
     memberPresenceInFlight = true;
+    lastMemberPresenceSentAt = now;
     try {
       const token = await accessToken();
       if (!token) return;
@@ -134,17 +137,24 @@
     }
   }
   function startMemberPresence() {
-    if (memberPresenceTimer || !session?.user?.id) return;
-    sendMemberPresence('heartbeat');
-    memberPresenceTimer = window.setInterval(() => sendMemberPresence('heartbeat'), 60000);
+    if (!session?.user?.id) return;
+    sendMemberPresence('heartbeat', false, true);
   }
   function stopMemberPresence(keepalive = false) {
-    if (memberPresenceTimer) window.clearInterval(memberPresenceTimer);
-    memberPresenceTimer = null;
-    sendMemberPresence('leave', keepalive);
+    sendMemberPresence('leave', keepalive, true);
   }
+  function recordMemberActivity() {
+    if (document.visibilityState === 'hidden') return;
+    sendMemberPresence('heartbeat');
+  }
+  ['pointerdown','keydown','touchstart','focus'].forEach(eventName => {
+    window.addEventListener(eventName, recordMemberActivity, { passive: true });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') recordMemberActivity();
+  });
   window.addEventListener('pagehide', () => {
-    if (session?.user?.id) sendMemberPresence('leave', true);
+    if (session?.user?.id) sendMemberPresence('leave', true, true);
   });
   function saveSession(next) {
     const previousUserId = session?.user?.id;
