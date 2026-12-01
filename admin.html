@@ -88,6 +88,12 @@
         <div style="margin-top:24px"><h3>Admin Activity Log</h3><p class="admin-section-help">Recent recorded moderation actions. This log is read-only in the dashboard.</p><div id="central-admin-audit-list" class="admin-order-list">Loading activity log…</div><div id="central-audit-pagination" class="admin-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button id="central-audit-prev" class="button button-ghost" type="button" disabled>Previous 50</button><span id="central-audit-page-label" class="admin-section-help">Page 1</span><button id="central-audit-next" class="button button-ghost" type="button" disabled>Next 50</button></div></div>
       </section>
 
+      <section class="pricing-settings" aria-labelledby="owner-content-policy-title" style="margin-top:28px;display:block">
+        <div><span class="form-kicker">OWNER CONTROL</span><h2 id="owner-content-policy-title">New Content Approval Rules</h2><p>Choose which new community submissions must wait for your review. Held content is not deleted; you can approve, hide, restore or remove it from Central Content Moderation. Existing posts are not changed.</p></div>
+        <div id="owner-content-policy-list" class="admin-order-list" style="margin-top:14px">Loading owner approval rules…</div>
+        <p id="owner-content-policy-message" class="admin-message" role="status" aria-live="polite"></p>
+      </section>
+
       <section class="pricing-settings" aria-labelledby="pricing-settings-title">
         <div><span class="form-kicker">SERVICE PRICING</span><h2 id="pricing-settings-title">File Verification</h2><p>Set the optional customer fee. Changes apply to new requests; submitted orders keep their price snapshot.</p></div>
         <form id="pricing-form" class="pricing-form">
