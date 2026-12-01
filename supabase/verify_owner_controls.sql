@@ -4,7 +4,7 @@
 -- This file contains SELECT statements only.
 
 WITH expected(table_name) AS (
-  VALUES ('member_presence'), ('site_owner_content_policies')
+  VALUES ('member_presence'), ('site_owner_content_policies'), ('community_admin_audit')
 )
 SELECT
   e.table_name,
@@ -28,6 +28,16 @@ SELECT
   has_table_privilege('authenticated', 'public.site_owner_content_policies', 'INSERT') AS authenticated_can_insert_owner_policy,
   has_table_privilege('authenticated', 'public.site_owner_content_policies', 'UPDATE') AS authenticated_can_update_owner_policy,
   has_table_privilege('service_role', 'public.site_owner_content_policies', 'INSERT') AS service_role_can_write_owner_policy;
+
+SELECT
+  has_table_privilege('anon', 'public.community_admin_audit', 'SELECT') AS anon_can_read_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'SELECT') AS authenticated_can_read_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'INSERT') AS authenticated_can_insert_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'UPDATE') AS authenticated_can_update_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'DELETE') AS authenticated_can_delete_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'TRUNCATE') AS authenticated_can_truncate_audit,
+  has_table_privilege('service_role', 'public.community_admin_audit', 'SELECT') AS service_role_can_read_audit,
+  has_table_privilege('service_role', 'public.community_admin_audit', 'INSERT') AS service_role_can_write_audit;
 
 SELECT
   tablename,
