@@ -44,7 +44,7 @@ begin
   from public.site_owner_content_policies
   where content_type = tg_table_name;
 
-  if coalesce(needs_approval, false) then
+  if coalesce(needs_approval, true) then
     new.is_hidden := true;
   end if;
   return new;
