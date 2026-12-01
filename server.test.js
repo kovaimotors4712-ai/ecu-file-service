@@ -807,8 +807,7 @@ test('admin forum publishing uses the organization name and never exposes fictio
   assert.doesNotMatch(adminJs, /randomForumDisplayName|adminForumFirstNames/);
   assert.match(migration, /SECURITY INVOKER/);
   assert.match(migration, /auth\.jwt\(\) -> 'app_metadata' ->> 'role'/);
-  assert.match(forumJs, /authorLabelMarkup/);
-  assert.match(forumJs, /return '';/);
+  assert.doesNotMatch(forumJs, /author_label|authorLabelMarkup|Community Contributor · Editorial/);
   assert.match(forumJs, /author_display_name/);
 });
 
