@@ -2798,8 +2798,8 @@ test('Website Page Text Manager uses allowlisted plain-text fields and excludes 
 test('Workshop directory inline JavaScript parses and page text loader is served', () => {
   const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
   const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
-  const inlineScripts = [...page.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)]
-    .filter(match => !/\\bsrc\\s*=/i.test(match[1]) && !/application\\/ld\\+json/i.test(match[1]))
+  const inlineScripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+    .filter(match => !/\bsrc\s*=/i.test(match[1]) && !/application\/ld\+json/i.test(match[1]))
     .map(match => match[2].trim())
     .filter(Boolean);
   assert.ok(inlineScripts.length > 0);
