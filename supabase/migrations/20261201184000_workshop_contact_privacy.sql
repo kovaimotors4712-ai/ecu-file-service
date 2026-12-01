@@ -8,7 +8,7 @@ alter table public.workshops
 
 -- Public and authenticated Data API clients can read only directory fields.
 -- Admin server endpoints continue using the service role for private management.
-revoke select on table public.workshops from anon, authenticated;
+revoke select on table public.workshops from public, anon, authenticated;
 grant select (
   id,
   owner_id,
