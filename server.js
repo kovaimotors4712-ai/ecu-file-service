@@ -2365,7 +2365,7 @@ async function handleAdminMemberActivity(request,response){
   return true;
 }
 
-const SITE_PAGE_SLUGS = ['home','about','advertise','advertising-quote','airbag-crash-clear','announcements','car-diagnostic-help','car-electrical-diagnostics','contact','dtc-search','ecu-family-identification-guide','ecu-fault-code-diagnosis','ecu-file-identification-original-backup','ecu-file-services','forum','guides','hyundai-i20-ecu-identification-diagnostics','international-ecu-file-support','membership','privacy','store','terms','vehicle-ecu-wiring-diagnostic-guide','workshops'];
+const SITE_PAGE_SLUGS = ['home','about','advertise','airbag-crash-clear','announcements','car-diagnostic-help','car-electrical-diagnostics','contact','dtc-search','ecu-family-identification-guide','ecu-fault-code-diagnosis','ecu-file-identification-original-backup','ecu-file-services','forum','guides','hyundai-i20-ecu-identification-diagnostics','international-ecu-file-support','membership','privacy','store','terms','vehicle-ecu-wiring-diagnostic-guide','workshops'];
 const SITE_PAGE_CONTENT_LIMITS = {meta_title:70,meta_description:180,hero_heading:160,hero_highlight:160,hero_intro:1000};
 function sanitizeSitePageContent(value){
   const out={};
