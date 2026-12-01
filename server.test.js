@@ -2616,6 +2616,7 @@ test('member presence uses authenticated server identity and keeps the table pri
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
   const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201180000_member_presence.sql'),'utf8');
   const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
+  const privacy = fs.readFileSync(path.join(__dirname,'privacy.html'),'utf8');
   assert.match(server,/async function handleMemberPresence/);
   assert.match(server,/const member=await requireCustomer\(request\)/);
   assert.match(server,/const admin=await requireAdmin\(request\)/);
@@ -2623,6 +2624,9 @@ test('member presence uses authenticated server identity and keeps the table pri
   assert.match(server,/session_id:sessionId/);
   assert.match(server,/is_online:event==='heartbeat'/);
   assert.match(server,/on_conflict=user_id,session_id/);
+  assert.match(server,/now-30\*86400000/);
+  assert.match(server,/lastMemberPresenceCleanupAt>=86400000/);
+  assert.match(privacy,/inactive for more than 30 days are automatically purged/);
   assert.match(auth,/sessionStorage\.getItem\(key\)/);
   assert.match(auth,/session_id: tabSessionId/);
   assert.match(auth,/sendMemberPresence\('heartbeat'/);
