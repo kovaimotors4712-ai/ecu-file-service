@@ -18,6 +18,8 @@ WHERE c.oid IS NULL OR n.oid IS NOT NULL
 ORDER BY e.table_name;
 
 SELECT
+  EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='member_presence' AND column_name='session_id' AND data_type='uuid') AS presence_has_tab_session_id,
+  EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='member_presence' AND column_name='is_online' AND data_type='boolean') AS presence_has_online_flag,
   has_table_privilege('anon', 'public.member_presence', 'SELECT') AS anon_can_read_presence,
   has_table_privilege('authenticated', 'public.member_presence', 'SELECT') AS authenticated_can_read_presence,
   has_table_privilege('authenticated', 'public.member_presence', 'INSERT') AS authenticated_can_write_presence,
