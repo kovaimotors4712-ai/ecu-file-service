@@ -86,3 +86,35 @@ JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public'
   AND p.proname IN ('apply_owner_hidden_content_policy','apply_owner_pending_content_policy')
 ORDER BY p.proname;
+
+
+-- Verify the stable first-seen timestamp trigger for per-tab presence.
+SELECT
+  t.tgname AS trigger_name,
+  t.oid IS NOT NULL AS trigger_exists,
+  CASE WHEN t.oid IS NOT NULL THEN pg_get_triggerdef(t.oid, true) END AS trigger_definition
+FROM pg_trigger t
+JOIN pg_class c ON c.oid = t.tgrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+  AND c.relname = 'member_presence'
+  AND t.tgname = 'member_presence_preserve_first_seen'
+  AND NOT t.tgisinternal;
+
+-- Verify the owner-controlled INSERT policies accept only the database-selected
+-- moderation state for each content type.
+SELECT
+  tablename,
+  policyname,
+  cmd,
+  with_check AS with_check_expression
+FROM pg_policies
+WHERE schemaname = 'public'
+  AND policyname IN (
+    'forum_topics_insert_owner',
+    'forum_replies_insert_owner',
+    'forum_chat_insert_owner',
+    'workshops_owner_insert_pending',
+    'workshop_reviews_owner_insert'
+  )
+ORDER BY tablename, policyname;
