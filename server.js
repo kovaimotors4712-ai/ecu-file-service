@@ -2116,12 +2116,16 @@ async function handleAdminCentralModeration(request, response, url) {
       if (action === 'hide') payload={status:'suspended',updated_at:new Date().toISOString()};
       else if (action === 'restore' || action === 'publish') payload={status:'approved',updated_at:new Date().toISOString()};
       else if (action === 'edit') {
-        const name=cleanSiteText(body.title,120), description=cleanSiteText(body.body,5000);
-        const services=cleanSiteText(body.services,1200), address=cleanSiteText(body.address,300);
-        const city=cleanSiteText(body.city,100), state=cleanSiteText(body.state,100);
-        const pincode=cleanSiteText(body.pincode,20), openingHours=cleanSiteText(body.opening_hours,300);
-        if (name.length<2 || description.length<10) { jsonResponse(response,400,{error:'Enter a valid workshop name and description.'}); return true; }
-        if (pincode && !/^[A-Za-z0-9 -]{3,20}$/.test(pincode)) { jsonResponse(response,400,{error:'Enter a valid workshop postal code.'}); return true; }
+        const name=cleanSiteText(body.title,120), description=cleanSiteText(body.body,2000);
+        const serviceText=cleanSiteText(body.services,3000);
+        const services=serviceText?serviceText.split(/\\r?\\n/).map(value=>cleanSiteText(value,80)).filter(Boolean).slice(0,30):[];
+        const address=cleanSiteText(body.address,300), city=cleanSiteText(body.city,100);
+        const state=cleanSiteText(body.state,100), pincode=cleanSiteText(body.pincode,6);
+        const openingHours=cleanSiteText(body.opening_hours,500);
+        if (name.length<2 || description.length<10 || address.length<5 || city.length<2 || state.length<2) {
+          jsonResponse(response,400,{error:'Enter a valid workshop name, description, address, city and state.'}); return true;
+        }
+        if (!/^\\d{6}$/.test(pincode)) { jsonResponse(response,400,{error:'Workshop postal code must contain exactly six digits.'}); return true; }
         payload={name,description,services,address,city,state,pincode,opening_hours:openingHours,updated_at:new Date().toISOString()};
       } else { jsonResponse(response,400,{error:'Workshop listings can be edited, suspended or restored here.'}); return true; }
     } else if (type === 'workshop_reviews') {
