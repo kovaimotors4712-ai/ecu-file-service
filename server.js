@@ -2003,6 +2003,27 @@ async function writeCentralAdminAudit(admin, action, targetType, targetId, detai
   }
 }
 
+async function handleAdminAuditEvent(request, response) {
+  if (request.method !== 'POST') { jsonResponse(response,405,{error:'Method Not Allowed'}); return true; }
+  const admin = await requireAdmin(request);
+  if (!admin) { jsonResponse(response,403,{error:'Administrator role is required.'}); return true; }
+  try {
+    const body = await readJson(request,4096);
+    const requestId = String(body.requestId || '');
+    const event = String(body.event || '');
+    const allowed = new Set(['customer_reply_status_saved','customer_request_archived','customer_request_restored','forum_qa_published']);
+    if (!allowed.has(event)) { jsonResponse(response,400,{error:'Unsupported admin activity event.'}); return true; }
+    if (event !== 'forum_qa_published' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      jsonResponse(response,400,{error:'Invalid customer request reference.'}); return true;
+    }
+    const targetType = event === 'forum_qa_published' ? 'forum_content' : 'customer_request';
+    const targetId = event === 'forum_qa_published' ? null : requestId;
+    const auditLogged = await writeCentralAdminAudit(admin,event,targetType,targetId,event === 'forum_qa_published' ? {source:'admin_forum_qa'} : {request_id:requestId});
+    jsonResponse(response,auditLogged?200:503,{auditLogged,error:auditLogged?undefined:'The action was saved, but its activity log entry could not be recorded.'});
+    return true;
+  } catch(error) { jsonResponse(response,error.statusCode||400,{error:error.message||'Activity could not be recorded.'}); return true; }
+}
+
 async function handleAdminCentralModeration(request, response, url) {
   const admin = await requireCommunityModerator(request);
   if (!admin) { jsonResponse(response,403,{error:'Administrator or authorized moderator role is required.'}); return true; }
@@ -2365,6 +2386,7 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/admin/software-products') return handleAdminSoftwareProducts(request, response);
   if (url.pathname === '/api/admin/users') return handleAdminUsers(request, response);
   if (url.pathname === '/api/admin/moderation') return handleAdminCentralModeration(request, response, url);
+  if (url.pathname === '/api/admin/audit-event') return handleAdminAuditEvent(request, response);
   if (url.pathname === '/api/admin/advertising/quotes') return handleAdminAdvertisingQuotes(request, response);
   if (url.pathname === '/api/advertising/quote') return handlePublicAdvertisingQuote(request, response);
   if (url.pathname === '/api/advertising/payment/create-order') return handleCreateAdvertisingPayment(request, response);
