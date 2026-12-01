@@ -56,13 +56,10 @@
         <div id="forum-post-manager" style="scroll-margin-top:24px">
           <form id="admin-forum-post-form" class="pricing-form" style="margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
             <label>Forum category<select name="category_id" id="admin-forum-category" required><option value="">Loading categories…</option></select></label>
-            <label>Question display name<input name="question_name" id="admin-forum-question-name" maxlength="32" required></label>
             <label style="grid-column:1/-1">Question title<input name="title" maxlength="160" minlength="8" required placeholder="Example: Maruti Swift P0420 — what should be checked first?"></label>
             <label style="grid-column:1/-1">Question details<textarea name="question" rows="4" maxlength="12000" minlength="20" required placeholder="Vehicle, symptoms, fault code and checks already completed…"></textarea></label>
-            <label>Answer display name<input name="answer_name" id="admin-forum-answer-name" maxlength="32" required></label>
-            <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="admin-forum-new-names" checked> Generate new display names each time</label>
             <label style="grid-column:1/-1">Technical answer<textarea name="answer" rows="5" maxlength="8000" minlength="2" required placeholder="Evidence-led diagnostic steps, expected readings and safety notes…"></textarea></label>
-            <div style="grid-column:1/-1"><p class="admin-section-help">Public author labels will say “Community Contributor · Editorial”. These are editorial posts, not posts from separate customer accounts.</p><button class="button button-dark" type="submit">Publish question + answer →</button><button class="button button-ghost" id="admin-forum-generate-names" type="button">Generate display names</button><p id="admin-forum-post-message" class="admin-message" role="status"></p></div>
+            <div style="grid-column:1/-1"><p class="admin-section-help">These posts are published under ECU File Service India. No fictional member names or public editorial-role labels are used.</p><button class="button button-dark" type="submit">Publish question + answer →</button><p id="admin-forum-post-message" class="admin-message" role="status"></p></div>
           </form>
         </div>
       </section>
