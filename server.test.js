@@ -1374,6 +1374,9 @@ test('public contact uses Telegram only and retains private support paths', () =
   }
   const workshops=fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
   assert.doesNotMatch(workshops,/whatsapp|wa\.me/i);
+  assert.doesNotMatch(workshops,/href=[\"']tel:/i);
+  assert.doesNotMatch(workshops,/Call workshop|w\.website_url&&urlSafe/);
+  assert.doesNotMatch(workshops,/select=id,owner_id,name,description,services,address,city,state,pincode,phone,website_url/);
 });
 test('repository contains no stale local payment-state instructions', () => {
   const files = [];
