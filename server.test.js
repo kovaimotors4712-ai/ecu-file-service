@@ -2706,3 +2706,29 @@ test('Admin activity log direct Data API privileges are removed', () => {
   assert.match(verify,/authenticated_can_truncate_audit/);
   assert.match(verify,/authenticated_can_insert_audit/);
 });
+
+
+test('Website Page Text Manager uses allowlisted plain-text fields and excludes checkout pages', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  const html = fs.readFileSync(path.join(__dirname,'admin.html'),'utf8');
+  const client = fs.readFileSync(path.join(__dirname,'site-page-content.js'),'utf8');
+  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201183000_site_page_text_manager.sql'),'utf8');
+  assert.match(server,/async function handlePublicSitePageContent/);
+  assert.match(server,/async function handleAdminSitePageContent/);
+  assert.match(server,/SITE_PAGE_CONTENT_LIMITS/);
+  assert.match(admin,/site-page-content-form/);
+  assert.match(html,/Page Text & SEO Manager/);
+  assert.match(client,/\/api\/site-page-content\?slug=/);
+  assert.match(client,/textContent/);
+  assert.doesNotMatch(client,/innerHTML/);
+  assert.match(migration,/create table if not exists public\.site_page_content/i);
+  assert.match(migration,/revoke all on table public\.site_page_content from anon, authenticated/i);
+  assert.match(migration,/grant all on table public\.site_page_content to service_role/i);
+  assert.doesNotMatch(server,/advertising-quote/);
+  assert.doesNotMatch(html,/value="advertising-quote"|value="car-diagnostic-help"/);
+  for (const page of ['about.html','advertise.html','announcements.html','contact.html','privacy.html','terms.html','vehicle-ecu-wiring-diagnostic-guide.html']) {
+    const source=fs.readFileSync(path.join(__dirname,page),'utf8');
+    assert.match(source,/site-page-content\.js/,page+' page text loader');
+  }
+});
