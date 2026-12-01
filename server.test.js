@@ -2678,3 +2678,12 @@ test('Admin member activity history is owner-only and excludes private message b
   assert.match(admin,/data-member-activity/);
   assert.match(admin,/\/api\/admin\/member-activity\?userId=/);
 });
+
+
+test('owner-control verification SQL is read-only', () => {
+  const sql = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
+  assert.match(sql,/member_presence/);
+  assert.match(sql,/site_owner_content_policies/);
+  assert.match(sql,/owner_policy_forum_topics/);
+  assert.doesNotMatch(sql,/^\\s*(?:insert|update|delete|create|alter|drop|grant|revoke|truncate)\\b/im);
+});
