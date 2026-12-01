@@ -1,6 +1,6 @@
 -- Read-only verification for the additive owner-control migrations.
--- Run after applying 20261201180000_member_presence.sql and
--- 20261201181000_owner_content_policies.sql to the intended Supabase project.
+-- Run after applying the additive owner-control, audit-hardening and page-text migrations
+-- to the intended Supabase project.
 -- This file contains SELECT statements only.
 
 WITH expected(table_name) AS (
@@ -37,11 +37,11 @@ SELECT
   has_table_privilege('authenticated', 'public.community_admin_audit', 'DELETE') AS authenticated_can_delete_audit,
   has_table_privilege('authenticated', 'public.community_admin_audit', 'TRUNCATE') AS authenticated_can_truncate_audit,
   has_table_privilege('service_role', 'public.community_admin_audit', 'SELECT') AS service_role_can_read_audit,
-  has_table_privilege('service_role', 'public.community_admin_audit', 'INSERT') AS service_role_can_write_audit;
-  ,has_table_privilege('anon', 'public.site_page_content', 'SELECT') AS anon_can_read_page_content
-  ,has_table_privilege('authenticated', 'public.site_page_content', 'SELECT') AS authenticated_can_read_page_content
-  ,has_table_privilege('service_role', 'public.site_page_content', 'SELECT') AS service_role_can_read_page_content
-  ,has_table_privilege('service_role', 'public.site_page_content', 'INSERT') AS service_role_can_write_page_content
+  has_table_privilege('service_role', 'public.community_admin_audit', 'INSERT') AS service_role_can_write_audit,
+  has_table_privilege('anon', 'public.site_page_content', 'SELECT') AS anon_can_read_page_content,
+  has_table_privilege('authenticated', 'public.site_page_content', 'SELECT') AS authenticated_can_read_page_content,
+  has_table_privilege('service_role', 'public.site_page_content', 'SELECT') AS service_role_can_read_page_content,
+  has_table_privilege('service_role', 'public.site_page_content', 'INSERT') AS service_role_can_write_page_content;
 
 SELECT
   tablename,
