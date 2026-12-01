@@ -199,11 +199,19 @@ async function loadAdmin(){
 $('#admin-refresh').addEventListener('click',loadAdmin);
 $('#admin-queue').addEventListener('click',async e=>{
  const b=e.target.closest('button[data-action]');if(!b)return;if(!isAdmin||!user)return msg($('#admin-message'),'Admin access required.',true);
- const {action,type,id}=b.dataset;let table,body;
- if(type==='workshop'){table='workshops';body=action==='approve'?{status:'approved',is_verified:true,updated_at:new Date().toISOString()}:{status:action==='reject'?'rejected':'suspended',is_verified:false,updated_at:new Date().toISOString()};}
- else if(type==='review'){table='workshop_reviews';body={status:action==='publish'?'published':'hidden',updated_at:new Date().toISOString()};}
- else{table='workshop_reports';body={status:action==='resolve'?'resolved':'dismissed',resolved_by:user.id,resolved_at:new Date().toISOString()};}
- b.disabled=true;try{await api.rest(table+'?id=eq.'+encodeURIComponent(id),{method:'PATCH',body,prefer:'return=minimal'});await api.rest('community_admin_audit',{method:'POST',body:{actor_id:user.id,action:action,target_type:type,target_id:id,details:{source:'workshops-page'}},prefer:'return=minimal'});msg($('#admin-message'),'Moderation action saved.');await load();}catch(err){msg($('#admin-message'),'Action failed. Verify moderator role and database policies.',true);}finally{b.disabled=false;}
+ const {action,type,id}=b.dataset;
+ const contentType=type==='workshop'?'workshops':type==='review'?'workshop_reviews':'workshop_reports';
+ const moderationAction=action==='approve'?'publish':action==='suspend'?'hide':action;
+ b.disabled=true;
+ try{
+  const token=await api.getAccessToken();
+  const response=await fetch('/api/admin/moderation',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({type:contentType,action:moderationAction,id})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||'Moderation action failed.');
+  msg($('#admin-message'),result.auditLogged===false?'Action saved, but its activity log entry could not be recorded.':'Moderation action saved.');
+  await load();
+ }catch(err){msg($('#admin-message'),err.message||'Action failed. Check moderator permissions and retry.',true);}
+ finally{b.disabled=false;}
 });
 load();
 })();
