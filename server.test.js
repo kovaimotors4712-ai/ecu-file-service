@@ -2721,7 +2721,10 @@ test('owner-control verification SQL is read-only', () => {
   assert.match(sql,/member_presence/);
   assert.match(sql,/site_owner_content_policies/);
   assert.match(sql,/owner_policy_forum_topics/);
-  assert.doesNotMatch(sql,/^\\s*(?:insert|update|delete|create|alter|drop|grant|revoke|truncate)\\b/im);
+  assert.match(sql,/member_presence_preserve_first_seen/);
+  assert.match(sql,/forum_topics_insert_owner/);
+  assert.match(sql,/workshop_reviews_owner_insert/);
+  assert.doesNotMatch(sql,/^\s*(?:insert|update|delete|create|alter|drop|grant|revoke|truncate)\b/im);
 });
 
 
