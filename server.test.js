@@ -2725,7 +2725,8 @@ test('Website Page Text Manager uses allowlisted plain-text fields and excludes 
   assert.match(migration,/create table if not exists public\.site_page_content/i);
   assert.match(migration,/revoke all on table public\.site_page_content from anon, authenticated/i);
   assert.match(migration,/grant all on table public\.site_page_content to service_role/i);
-  assert.doesNotMatch(server,/advertising-quote/);
+  const pageSlugSource=server.slice(server.indexOf('const SITE_PAGE_SLUGS'),server.indexOf('const SITE_PAGE_CONTENT_LIMITS'));
+  assert.doesNotMatch(pageSlugSource,/advertising-quote|car-diagnostic-help/);
   assert.doesNotMatch(html,/value="advertising-quote"|value="car-diagnostic-help"/);
   for (const page of ['about.html','advertise.html','announcements.html','contact.html','privacy.html','terms.html','vehicle-ecu-wiring-diagnostic-guide.html']) {
     const source=fs.readFileSync(path.join(__dirname,page),'utf8');
