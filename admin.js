@@ -880,7 +880,7 @@
   const memberSearch=document.querySelector('#member-search');
   const inviteForm=document.querySelector('#member-invite-form');
   let memberUsers=[];
-  function memberStatus(user){return user.banned_until&&new Date(user.banned_until).getTime()>Date.now()?'Suspended':'Active';}
+  function memberStatus(user){return user.banned_until&&new Date(user.banned_until).getTime()>Date.now()?'Suspended':'Account enabled';}
   async function memberRequest(method,body,page){
     const token=await backend.getAccessToken();
     const endpoint='/api/admin/users'+(method==='GET'?'?page='+encodeURIComponent(page||1):'');
