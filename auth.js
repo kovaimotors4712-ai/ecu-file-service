@@ -115,7 +115,6 @@
 
   let memberPresenceInFlight = false;
   let lastMemberPresenceSentAt = 0;
-  let memberPresenceTimer = null;
   async function sendMemberPresence(eventName = 'heartbeat', keepalive = false, force = false) {
     const now = Date.now();
     if (memberPresenceInFlight || !session?.user?.id) return;
@@ -140,15 +139,6 @@
   function startMemberPresence() {
     if (!session?.user?.id) return;
     sendMemberPresence('heartbeat', false, true);
-    // Keep an idle but visible signed-in tab online. Activity events alone
-    // are not enough because a member may read without touching the page.
-    if (memberPresenceTimer === null) {
-      memberPresenceTimer = window.setInterval(() => {
-        if (session?.user?.id && document.visibilityState === 'visible') {
-          sendMemberPresence('heartbeat');
-        }
-      }, 60000);
-    }
   }
   function stopMemberPresence(keepalive = false) {
     sendMemberPresence('leave', keepalive, true);
@@ -170,10 +160,6 @@
     const previousUserId = session?.user?.id;
     if (previousUserId && (!next?.user?.id || next.user.id !== previousUserId)) {
       stopMemberPresence(true);
-      if (memberPresenceTimer !== null) {
-        window.clearInterval(memberPresenceTimer);
-        memberPresenceTimer = null;
-      }
     }
     session = next;
     if (next) {
