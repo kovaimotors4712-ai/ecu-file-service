@@ -147,7 +147,7 @@
     if (document.visibilityState === 'hidden') return;
     sendMemberPresence('heartbeat');
   }
-  ['pointerdown','keydown','touchstart','focus'].forEach(eventName => {
+  ['pointerdown','pointermove','keydown','touchstart','scroll','focus'].forEach(eventName => {
     window.addEventListener(eventName, recordMemberActivity, { passive: true });
   });
   document.addEventListener('visibilitychange', () => {
