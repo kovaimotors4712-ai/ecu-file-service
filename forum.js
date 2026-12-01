@@ -37,8 +37,8 @@
   function displayNameFor(id, profiles, post) {
     return post && post.author_display_name ? post.author_display_name : (profiles[id] && profiles[id].display_name ? profiles[id].display_name : 'Community member');
   }
-  function authorLabelMarkup(post) {
-    return post && post.author_label ? " <span class='topic-tag editorial-author-label'>" + escapeHtml(post.author_label) + "</span>" : '';
+  function authorLabelMarkup() {
+    return '';
   }
 
   function formatDate(value) {
@@ -330,7 +330,7 @@
     $('#forum-thread-title').textContent = topic.title;
     const category = categories.find(function (item) { return item.id === topic.category_id; });
     $('#forum-thread-category').textContent = category ? category.title : 'Workshop discussion';
-    $('#forum-thread-meta').textContent = 'By ' + displayNameFor(topic.author_id, topicList._profiles || {}, topic) + (topic.author_label ? ' · ' + topic.author_label : '') + ' · ' + formatDate(topic.created_at) + (topic.is_pinned ? ' · Pinned' : '');
+    $('#forum-thread-meta').textContent = 'By ' + displayNameFor(topic.author_id, topicList._profiles || {}, topic) + ' · ' + formatDate(topic.created_at) + (topic.is_pinned ? ' · Pinned' : '');
     $('#forum-thread-body').textContent = topic.body;
     $('#forum-thread-category').textContent = (category ? category.title : 'Workshop discussion') + (topic.accepted_reply_id ? ' · SOLVED' : '');
     $('#forum-report-topic').hidden = !user;
