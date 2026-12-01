@@ -2627,6 +2627,7 @@ test('member presence uses authenticated server identity and keeps the table pri
   assert.match(server,/now-30\*86400000/);
   assert.match(server,/lastMemberPresenceCleanupAt>=86400000/);
   assert.match(privacy,/inactive for more than 30 days are automatically purged/);
+  assert.match(privacy,/random per-tab session identifier/);
   assert.match(auth,/sessionStorage\.getItem\(key\)/);
   assert.match(auth,/session_id: tabSessionId/);
   assert.match(auth,/sendMemberPresence\('heartbeat'/);
@@ -2698,6 +2699,21 @@ test('Workshop directory moderation uses the central audited API', () => {
   assert.doesNotMatch(page,/api\.rest\('community_admin_audit'/);
   assert.match(server,/action === 'reject'\) payload=\{status:'rejected',is_verified:false/);
   assert.match(server,/writeCentralAdminAudit\(admin,action,type,id/);
+});
+
+
+test('Workshop registration does not require a public contact number and legacy contacts stay private', () => {
+  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201184000_workshop_contact_privacy.sql'),'utf8');
+  const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
+  const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
+  assert.match(migration,/alter column phone drop not null/i);
+  assert.match(migration,/revoke select on table public\\.workshops from anon, authenticated/i);
+  assert.match(migration,/grant select \\([\\s\\S]*opening_hours[\\s\\S]*\\) on table public\\.workshops to anon, authenticated/i);
+  assert.match(page,/name="pincode"/);
+  assert.doesNotMatch(page,/name="phone"|name="whatsapp"|name="website_url"/i);
+  assert.match(verification,/anon_can_read_workshop_phone/);
+  assert.match(verification,/anon_can_read_workshop_whatsapp/);
+  assert.match(verification,/workshop_phone_is_optional/);
 });
 
 
