@@ -1,7 +1,15 @@
-(function(){
+(function init(){
   'use strict';
   const backend=window.EfsiSupabase;
-  if(!backend)return;
+  if(!backend){
+    init.attempts=(init.attempts||0)+1;
+    if(init.attempts<50){setTimeout(init,100);return;}
+    const form=document.querySelector('#moderator-auth');
+    const notice=document.querySelector('#moderator-auth-message');
+    form?.addEventListener('submit',event=>{event.preventDefault();if(notice){notice.textContent='The authentication service did not load. Refresh this page and try again.';notice.classList.add('admin-error');}});
+    if(notice){notice.textContent='The authentication service is still unavailable. Refresh this page before signing in.';notice.classList.add('admin-error');}
+    return;
+  }
   const login=document.querySelector('#moderator-login');
   const denied=document.querySelector('#moderator-denied');
   const dashboard=document.querySelector('#moderator-dashboard');
@@ -93,7 +101,7 @@
   search.addEventListener('input',render);
   document.querySelector('#moderator-auth').addEventListener('submit',async event=>{
     event.preventDefault();message.classList.remove('admin-error');message.textContent='Signing in…';
-    try{await backend.signIn(document.querySelector('#moderator-email').value.trim(),document.querySelector('#moderator-password').value);document.querySelector('#moderator-password').value='';await enter();}
+    try{const result=await backend.signIn(document.querySelector('#moderator-email').value.trim(),document.querySelector('#moderator-password').value);document.querySelector('#moderator-password').value='';const activeSession=backend.getSession();if(!activeSession?.user||!activeSession?.access_token){message.textContent=result?.access_token?'Sign-in succeeded, but this page could not retain the session. Reload the page and try again.':'The sign-in service returned no active session. Please try again.';message.classList.add('admin-error');return;}await enter();}
     catch(error){message.textContent=error.message||'Sign-in failed.';message.classList.add('admin-error');}
   });
   signout.addEventListener('click',async()=>{await backend.signOut();await enter();});
