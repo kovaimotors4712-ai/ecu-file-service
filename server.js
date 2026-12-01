@@ -2069,7 +2069,7 @@ async function handleAdminCentralModeration(request, response, url) {
     const id = String(body.id || '');
     const resource = CENTRAL_MODERATION_RESOURCES[type];
     if (!resource || !CENTRAL_MODERATION_ID.test(id)) { jsonResponse(response,400,{error:'Choose valid content and a valid item.'}); return true; }
-    const supported = ['hide','restore','delete','edit','resolve','dismiss','investigate','publish','lock','unlock'];
+    const supported = ['hide','restore','delete','edit','resolve','dismiss','investigate','publish','reject','lock','unlock'];
     if (!supported.includes(action)) { jsonResponse(response,400,{error:'Unsupported moderation action.'}); return true; }
 
     const endpoint = 'rest/v1/'+resource.table+'?id=eq.'+encodeURIComponent(id);
@@ -2118,6 +2118,7 @@ async function handleAdminCentralModeration(request, response, url) {
       } else { jsonResponse(response,400,{error:'Chat messages can only be edited, hidden, restored or permanently deleted.'}); return true; }
     } else if (type === 'workshops') {
       if (action === 'hide') payload={status:'suspended',updated_at:new Date().toISOString()};
+      else if (action === 'reject') payload={status:'rejected',is_verified:false,updated_at:new Date().toISOString()};
       else if (action === 'restore' || action === 'publish') payload={status:'approved',updated_at:new Date().toISOString()};
       else if (action === 'edit') {
         const name=cleanSiteText(body.title,120), description=cleanSiteText(body.body,2000);
