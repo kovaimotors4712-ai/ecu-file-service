@@ -2084,7 +2084,11 @@ async function handleAdminCentralModeration(request, response, url) {
     } else if (type === 'forum_chat_messages') {
       if (action === 'hide') payload={is_hidden:true,hidden_at:new Date().toISOString(),hidden_by:admin.id};
       else if (action === 'restore') payload={is_hidden:false,hidden_at:null,hidden_by:null};
-      else { jsonResponse(response,400,{error:'Chat messages can only be hidden, restored or permanently deleted.'}); return true; }
+      else if (action === 'edit') {
+        const text=cleanSiteText(body.body,1200);
+        if (!text) { jsonResponse(response,400,{error:'Chat message content cannot be empty.'}); return true; }
+        payload={body:text};
+      } else { jsonResponse(response,400,{error:'Chat messages can only be edited, hidden, restored or permanently deleted.'}); return true; }
     } else if (type === 'workshops') {
       if (action === 'hide') payload={status:'suspended',updated_at:new Date().toISOString()};
       else if (action === 'restore' || action === 'publish') payload={status:'approved',updated_at:new Date().toISOString()};
