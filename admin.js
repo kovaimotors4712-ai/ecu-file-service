@@ -998,6 +998,7 @@
   }
   function moderationStatus(item) {
     if(item.is_hidden===true)return 'Hidden';
+    if(item.content_type==='forum_topics'&&item.is_locked===true)return 'Locked';
     if(item.content_type==='forum_categories')return item.is_active===false?'Inactive':'Active';
     return String(item.status||'Visible').replaceAll('_',' ');
   }
@@ -1019,6 +1020,7 @@
       const isResolved=['resolved','dismissed'].includes(item.status);
       const canHide=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews','workshops'].includes(type);
       const canEdit=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews'].includes(type);
+      const lockAction=type==='forum_topics'?'<button type="button" class="button button-ghost" data-central-action="'+(item.is_locked?'unlock':'lock')+'" data-central-type="'+type+'" data-central-id="'+id+'">'+(item.is_locked?'Unlock topic':'Lock topic')+'</button>':'';
       const reportActions=isReport&&!isResolved?((type==='workshop_reports'?'<button type="button" class="button button-ghost" data-central-action="investigate" data-central-type="'+type+'" data-central-id="'+id+'">Investigate</button>':'')+'<button type="button" class="button button-ghost" data-central-action="resolve" data-central-type="'+type+'" data-central-id="'+id+'">Resolve</button><button type="button" class="button button-ghost" data-central-action="dismiss" data-central-type="'+type+'" data-central-id="'+id+'">Dismiss</button>'):'';
       const visibilityAction=type==='workshop_reviews'?(item.status==='pending'?'publish':hidden?'restore':'hide'):type==='workshops'?(item.status==='approved'?'hide':hidden?'restore':'publish'):(hidden?'restore':'hide');
       const visibilityLabel=type==='workshops'&&visibilityAction==='publish'?'Approve':visibilityAction==='publish'?'Publish':visibilityAction==='restore'?'Restore':'Hide';
@@ -1026,7 +1028,7 @@
       const editAction=canEdit?'<button type="button" class="button button-ghost" data-central-action="edit" data-central-type="'+type+'" data-central-id="'+id+'">Edit</button>':'';
       const removeAction=['workshops','forum_categories'].includes(type)?'':'<button type="button" class="button button-ghost" style="border-color:#b91c1c;color:#b91c1c" data-central-action="delete" data-central-type="'+type+'" data-central-id="'+id+'">Delete</button>';
       const reporter=isReport&&item.reporter_id?'<small>Reported by member ID: '+escape(item.reporter_id)+'</small>':'';
-      return '<article data-central-id="'+id+'" data-current-title="'+escape(item.title||item.name||'')+'" data-current-body="'+escape(item.body||item.description||'')+'" style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><strong>'+label+'</strong><span>'+status+'</span></div><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">'+preview+'</p>'+reporter+'<small>'+escape(date)+' · ID: '+id+'</small><div style="display:flex;gap:8px;flex-wrap:wrap">'+visibilityActions+editAction+reportActions+removeAction+'</div></article>';
+      return '<article data-central-id="'+id+'" data-current-title="'+escape(item.title||item.name||'')+'" data-current-body="'+escape(item.body||item.description||'')+'" style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><strong>'+label+'</strong><span>'+status+'</span></div><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">'+preview+'</p>'+reporter+'<small>'+escape(date)+' · ID: '+id+'</small><div style="display:flex;gap:8px;flex-wrap:wrap">'+visibilityActions+editAction+lockAction+reportActions+removeAction+'</div></article>';
     }).join('');
   }
   function renderCentralAudit(items) {
