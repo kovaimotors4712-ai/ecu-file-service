@@ -93,7 +93,7 @@
   search.addEventListener('input',render);
   document.querySelector('#moderator-auth').addEventListener('submit',async event=>{
     event.preventDefault();message.classList.remove('admin-error');message.textContent='Signing in…';
-    try{await backend.signIn(document.querySelector('#moderator-email').value.trim(),document.querySelector('#moderator-password').value);document.querySelector('#moderator-password').value='';await enter();}
+    try{const result=await backend.signIn(document.querySelector('#moderator-email').value.trim(),document.querySelector('#moderator-password').value);document.querySelector('#moderator-password').value='';const activeSession=backend.getSession();if(!activeSession?.user||!activeSession?.access_token){message.textContent=result?.access_token?'Sign-in succeeded, but this page could not retain the session. Reload the page and try again.':'The sign-in service returned no active session. Please try again.';message.classList.add('admin-error');return;}await enter();}
     catch(error){message.textContent=error.message||'Sign-in failed.';message.classList.add('admin-error');}
   });
   signout.addEventListener('click',async()=>{await backend.signOut();await enter();});
