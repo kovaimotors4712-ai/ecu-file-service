@@ -93,7 +93,7 @@
       const preview = topic.body.length > 280 ? topic.body.slice(0, 280) + '…' : topic.body;
       return "<article class='topic-card'>" +
         "<div class='topic-card-top'><span class='topic-tag'>" + escapeHtml(category ? category.title : 'Discussion') + "</span>" +
-        (topic.is_hidden ? "<span class='topic-tag'>AWAITING APPROVAL</span>" : '') +
+        (topic.is_hidden ? "<span class='topic-tag'>HIDDEN FROM PUBLIC</span>" : '') +
         (topic.is_pinned ? "<span class='topic-pin'>PINNED</span>" : '') +
         (topic.is_locked ? "<span class='topic-locked'>LOCKED</span>" : '') +
         (topic.accepted_reply_id ? "<span class='topic-tag'>SOLVED</span>" : '') +
@@ -321,7 +321,7 @@
     if (!validUuid(topicId)) return;
     let topic = topics.find(function (item) { return item.id === topicId; });
     try {
-      const found = await api.rest('forum_topics?select=id,category_id,author_id,title,body,is_pinned,is_locked,accepted_reply_id,author_display_name,created_at&id=eq.' + encodeURIComponent(topicId) + '&limit=1');
+      const found = await api.rest('forum_topics?select=id,category_id,author_id,title,body,is_pinned,is_locked,is_hidden,accepted_reply_id,author_display_name,created_at&id=eq.' + encodeURIComponent(topicId) + '&limit=1');
       if (Array.isArray(found) && found.length) topic = found[0];
     } catch (_) {}
     if (!topic) {
@@ -360,7 +360,7 @@
       $('#forum-reply-count').textContent = replies.length + (replies.length === 1 ? ' reply' : ' replies');
       setMessage(message, replies.length ? '' : 'No replies yet. Share a useful test result or a clarifying question.');
       list.innerHTML = replies.map(function (reply) {
-        return "<article class='reply-card" + (activeTopic.accepted_reply_id === reply.id ? " accepted-solution-card" : "") + "'><div class='reply-card-head'><strong>" + escapeHtml(displayNameFor(reply.author_id, profiles, reply)) + "</strong>" + "<span>" + (activeTopic.accepted_reply_id === reply.id ? "<span class='topic-tag'>ACCEPTED SOLUTION</span> " : "") + (reply.is_hidden ? "<span class='topic-tag'>AWAITING APPROVAL</span> " : "") + escapeHtml(formatDate(reply.created_at)) + "</span></div>" +
+        return "<article class='reply-card" + (activeTopic.accepted_reply_id === reply.id ? " accepted-solution-card" : "") + "'><div class='reply-card-head'><strong>" + escapeHtml(displayNameFor(reply.author_id, profiles, reply)) + "</strong>" + "<span>" + (activeTopic.accepted_reply_id === reply.id ? "<span class='topic-tag'>ACCEPTED SOLUTION</span> " : "") + (reply.is_hidden ? "<span class='topic-tag'>HIDDEN FROM PUBLIC</span> " : "") + escapeHtml(formatDate(reply.created_at)) + "</span></div>" +
           "<p class='reply-card-body'>" + escapeHtml(reply.body) + "</p>" +
           ((user && activeTopic && activeTopic.author_id === user.id) ? "<div class='reply-card-actions'><button type='button' class='button button-outline accept-solution' data-reply-id='" + escapeHtml(reply.id) + "'>" + (activeTopic.accepted_reply_id === reply.id ? 'Unmark solution' : 'Accept solution') + "</button> <button type='button' class='plain-report report-reply' data-reply-id='" + escapeHtml(reply.id) + "'>Report reply</button></div>" : (user ? "<div class='reply-card-actions'><button type='button' class='plain-report report-reply' data-reply-id='" + escapeHtml(reply.id) + "'>Report reply</button></div>" : '')) +
           "</article>";
@@ -628,7 +628,7 @@
     const who = document.createElement('strong'); who.textContent = displayName || 'Community member';
     const time = document.createElement('time'); time.dateTime = row.created_at || ''; time.textContent = formatDate(row.created_at);
     const body = document.createElement('p'); body.textContent = row.body || ''; head.append(who,time); article.append(avatar,head,body);
-    if (row.is_hidden) { const pending = document.createElement('span'); pending.className = 'topic-tag'; pending.textContent = 'AWAITING APPROVAL'; article.append(pending); }
+    if (row.is_hidden) { const pending = document.createElement('span'); pending.className = 'topic-tag'; pending.textContent = 'HIDDEN FROM PUBLIC'; article.append(pending); }
     if (row.reply_to_message_id) { const parent=chatMessagesById[row.reply_to_message_id]; const reference=document.createElement('div'); reference.className='chat-reply-reference';
       if(parent){const label=document.createElement('strong');label.textContent='Replying to '+displayNameFor(parent.author_id,profiles)+': ';const preview=document.createElement('span');preview.textContent=String(parent.body||'').slice(0,220)+(String(parent.body||'').length>220?'…':'');reference.append(label,preview);}
       else reference.textContent='Reply to an earlier community message'; article.append(reference);}
