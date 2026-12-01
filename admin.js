@@ -994,7 +994,7 @@
     const memberCount=memberUsers.filter(u=>u.role!=='admin').length;
     const adminCount=memberUsers.length-memberCount;
     const now=Date.now();
-    const onlineCount=Object.values(memberPresenceById).filter(row=>row.last_seen_at&&now-new Date(row.last_seen_at).getTime()<=150000).length;
+    const onlineCount=Object.values(memberPresenceById).filter(row=>row.is_online&&row.last_seen_at&&now-new Date(row.last_seen_at).getTime()<=150000).length;
     const presenceSummary=document.querySelector('#member-presence-summary');
     if(presenceSummary)presenceSummary.textContent='Online now: '+onlineCount+' · Activity records: '+Object.keys(memberPresenceById).length+' · Online means a heartbeat within the last 2½ minutes.';
     const summary=document.querySelector('#member-summary');
@@ -1010,7 +1010,7 @@
       const presence=memberPresenceById[u.id];
       const lastActive=presence?.last_seen_at?new Date(presence.last_seen_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Not recorded yet';
       const firstSeen=presence?.first_seen_at?new Date(presence.first_seen_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Not recorded yet';
-      const isOnline=Boolean(presence?.last_seen_at&&Date.now()-new Date(presence.last_seen_at).getTime()<=150000);
+      const isOnline=Boolean(presence?.is_online&&presence?.last_seen_at&&Date.now()-new Date(presence.last_seen_at).getTime()<=150000);
       const presenceLabel=isOnline?'Online':'Offline';
       const approvedAdminTarget=String(u.email||'').trim().toLowerCase()==='kovaimotors4712@gmail.com';
       return '<article style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap"><strong style="overflow-wrap:anywhere">'+safeEmail+'</strong><span>'+status+' · '+(u.role==='admin'?'Administrator':'Member')+'</span></div><small>Created '+created+' · Last sign-in '+last+'</small><small>Presence: '+presenceLabel+' · Last active: '+lastActive+' · First seen: '+firstSeen+'</small><small style="overflow-wrap:anywhere;color:#68756f">ID: '+safeId+'</small><button type="button" class="button button-ghost" data-member-activity="'+safeId+'">View activity history</button><div data-member-activity-panel="'+safeId+'" hidden style="border:1px solid #dce3df;border-radius:8px;padding:12px;background:#f8faf8"></div>'+(u.role==='admin'?'<p>Protected administrator account</p>':'<div style="display:flex;gap:8px;flex-wrap:wrap">'+(approvedAdminTarget?'<button type="button" class="button button-ghost" data-member-action="grant_admin" data-member-id="'+safeId+'">Make Admin</button>':'')+'<button type="button" class="button button-ghost" data-member-action="'+(status==='Suspended'?'unban':'ban')+'" data-member-id="'+safeId+'">'+(status==='Suspended'?'Restore access':'Suspend access')+'</button><button type="button" class="button button-ghost" data-member-action="delete" data-member-id="'+safeId+'" style="border-color:#b91c1c;color:#b91c1c">Delete account</button></div>')+'</article>';
