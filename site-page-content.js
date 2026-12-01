@@ -2,7 +2,7 @@
   'use strict';
   const pageName=String(window.location.pathname||'/').split('/').pop();
   const slug=!pageName||pageName==='index.html'?'home':pageName.replace(/\.html$/i,'');
-  const allowed=new Set(['home','about','advertise','airbag-crash-clear','announcements','car-diagnostic-help','car-electrical-diagnostics','contact','dtc-search','ecu-family-identification-guide','ecu-fault-code-diagnosis','ecu-file-identification-original-backup','ecu-file-services','forum','guides','hyundai-i20-ecu-identification-diagnostics','international-ecu-file-support','membership','privacy','store','terms','vehicle-ecu-wiring-diagnostic-guide','workshops']);
+  const allowed=new Set(['home','about','advertise','airbag-crash-clear','announcements','car-electrical-diagnostics','contact','dtc-search','ecu-family-identification-guide','ecu-fault-code-diagnosis','ecu-file-identification-original-backup','ecu-file-services','forum','guides','hyundai-i20-ecu-identification-diagnostics','international-ecu-file-support','membership','privacy','store','terms','vehicle-ecu-wiring-diagnostic-guide','workshops']);
   if(!allowed.has(slug))return;
   function setMetaDescription(value){
     let meta=document.querySelector('meta[name="description"]');
