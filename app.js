@@ -278,6 +278,18 @@
   brandInput.addEventListener('change',()=>{pendingCheckoutAttemptId=null;renderModelSuggestions();});
   document.querySelectorAll('input[name="category"]').forEach(radio=>radio.addEventListener('change',()=>{document.querySelectorAll('.choice-card').forEach(card=>card.classList.toggle('selected',card.querySelector('input')?.checked));fileStagedInStorage=false;activeIntent=null;pendingCheckoutAttemptId=null;originalFileSha256='';updateSummary();}));
   document.querySelectorAll('input[name="service"],#vehicle-type,#vehicle-model,#vehicle-year,#ecu-maker,#ecu-model,#reading-tool,#customer-name,#customer-phone,#customer-email,#request-notes,#airbag-module-details').forEach(el=>el.addEventListener('input',()=>{pendingCheckoutAttemptId=null;updateSummary();}));
+  const readWriteGuideLink = document.querySelector('#ecu-read-write-guide');
+  readWriteGuideLink?.addEventListener('click', () => {
+    const searchTerms = [
+      brandInput?.value,
+      vehicleModelInput?.value,
+      document.querySelector('#ecu-maker')?.value,
+      document.querySelector('#ecu-model')?.value,
+      document.querySelector('#reading-tool')?.value,
+      'ECU bench boot read write pinout'
+    ].map(value => String(value || '').trim()).filter(Boolean);
+    readWriteGuideLink.href = `https://www.google.com/search?q=${encodeURIComponent(searchTerms.join(' '))}`;
+  });
   document.querySelector('#original-file').addEventListener('change',()=>{fileStagedInStorage=false;activeIntent=null;pendingCheckoutAttemptId=null;originalFileSha256=''; const label=document.querySelector('.file-selected'); if(label) label.textContent=fileInput.files[0] ? `${fileInput.files[0].name} · ${formatSize(fileInput.files[0].size)}` : ''; updateSummary();});
   for (const [input, labelSelector] of [[modulePhotoInput, '.module-photo-selected'], [partNumberPhotoInput, '.part-photo-selected']]) input?.addEventListener('change',()=>{fileStagedInStorage=false;activeIntent=null;pendingCheckoutAttemptId=null;const label=document.querySelector(labelSelector);if(label)label.textContent=input.files[0]?`${input.files[0].name} · ${formatSize(input.files[0].size)}`:'';updateSummary();});
   function formatSize(bytes){return bytes<1024*1024?`${Math.max(1,Math.round(bytes/1024))} KB`:`${(bytes/(1024*1024)).toFixed(1)} MB`;}
