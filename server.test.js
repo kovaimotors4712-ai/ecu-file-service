@@ -2587,7 +2587,8 @@ test('central moderation is isolated behind admin/moderator authorization and re
   assert.ok(source.includes('async function requireCommunityModerator'));
   assert.ok(source.includes("['admin','moderator']"));
   assert.ok(source.includes("url.pathname === '/api/admin/moderation'"));
-  assert.ok(source.includes('Only an administrator can permanently delete content'));
+  assert.ok(source.includes("moderatorDeleteTypes=['forum_topics','forum_replies','forum_chat_messages']"));
+  assert.ok(source.includes("actorRole === 'moderator' && moderatorDeleteTypes.includes(type)"));
   assert.ok(source.includes('Workshop records are retained to preserve reviews and reports'));
   assert.ok(source.includes('Forum categories are retained to protect existing discussions'));
   assert.ok(migration.includes('revoke update on table public.forum_chat_messages from authenticated'));
