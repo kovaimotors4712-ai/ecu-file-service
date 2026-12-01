@@ -960,14 +960,31 @@
     const session=backend.getSession();
     const token=session?.access_token;
     if(!token)throw new Error('Admin sign-in expired. Please sign in again.');
-    const url='/api/admin/moderation'+(method==='GET'?'?type='+encodeURIComponent(moderationFilter?.value||'all')+'&limit=60':'');
+    const selectedType=moderationFilter?.value||'all';
+    const requestType=method==='GET'&&['forum_reports','workshop_reports'].includes(selectedType)?'all':selectedType;
+    const url='/api/admin/moderation'+(method==='GET'?'?type='+encodeURIComponent(requestType)+'&limit=60':'');
     const response=await fetch(url,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     const result=await parseJson(response);
     if(!response.ok)throw new Error(result.error||'Moderation request failed.');
     return result;
   }
-  function moderationPreview(item) {
-    return [item.title,item.name,item.body,item.description,item.reason,item.admin_note,item.city,item.state].filter(Boolean).join(' — ').slice(0,520);
+  function moderationRelatedContext(item, items) {
+    if(item.content_type==='forum_reports') {
+      const reply=items.find(row=>row.content_type==='forum_replies'&&row.id===item.reply_id);
+      const topic=items.find(row=>row.content_type==='forum_topics'&&row.id===(item.topic_id||reply?.topic_id));
+      return [topic?.title,reply?.body||(!item.reply_id?topic?.body:'')].filter(Boolean).join(' — ');
+    }
+    if(item.content_type==='workshop_reports') {
+      const review=items.find(row=>row.content_type==='workshop_reviews'&&row.id===item.review_id);
+      const workshop=items.find(row=>row.content_type==='workshops'&&row.id===(item.workshop_id||review?.workshop_id));
+      return [workshop?.name,review?.title,review?.body||(!item.review_id?workshop?.description:'')].filter(Boolean).join(' — ');
+    }
+    return '';
+  }
+  function moderationPreview(item, items) {
+    const base=[item.title,item.name,item.body,item.description,item.reason,item.admin_note,item.city,item.state].filter(Boolean).join(' — ');
+    const context=moderationRelatedContext(item,items);
+    return [base,context&&context!==base?'Reported content: '+context:''].filter(Boolean).join(' | ').slice(0,900);
   }
   function moderationStatus(item) {
     if(item.is_hidden===true)return 'Hidden';
@@ -977,12 +994,13 @@
   function renderCentralModeration(items) {
     if(!moderationList)return;
     const query=(moderationSearch?.value||'').trim().toLowerCase();
-    const filtered=items.filter(item=>!query||[item.title,item.name,item.body,item.description,item.reason,item.admin_note,item.author_display_name,item.city,item.state,item.id].some(value=>String(value||'').toLowerCase().includes(query)));
+    const selectedType=moderationFilter?.value||'all';
+    const filtered=items.filter(item=>(selectedType==='all'||item.content_type===selectedType)&&(!query||[item.title,item.name,item.body,item.description,item.reason,item.admin_note,item.author_display_name,item.city,item.state,item.id,item.reporter_id,moderationRelatedContext(item,items)].some(value=>String(value||'').toLowerCase().includes(query))));
     if(!filtered.length){moderationList.textContent='No matching moderation records found.';return;}
     moderationList.innerHTML=filtered.map(item=>{
       const type=escape(item.content_type||'');
       const id=escape(item.id||'');
-      const preview=escape(moderationPreview(item));
+      const preview=escape(moderationPreview(item,items));
       const label=escape((item.content_type||'').replaceAll('_',' '));
       const status=escape(moderationStatus(item));
       const date=item.created_at?new Date(item.created_at).toLocaleString():'';
@@ -997,7 +1015,8 @@
       const visibilityActions=canHide?'<button type="button" class="button button-ghost" data-central-action="'+visibilityAction+'" data-central-type="'+type+'" data-central-id="'+id+'">'+visibilityLabel+'</button>':'';
       const editAction=canEdit?'<button type="button" class="button button-ghost" data-central-action="edit" data-central-type="'+type+'" data-central-id="'+id+'">Edit</button>':'';
       const removeAction=['workshops','forum_categories'].includes(type)?'':'<button type="button" class="button button-ghost" style="border-color:#b91c1c;color:#b91c1c" data-central-action="delete" data-central-type="'+type+'" data-central-id="'+id+'">Delete</button>';
-      return '<article data-central-id="'+id+'" data-current-title="'+escape(item.title||item.name||'')+'" data-current-body="'+escape(item.body||item.description||'')+'" style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><strong>'+label+'</strong><span>'+status+'</span></div><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">'+preview+'</p><small>'+escape(date)+' · ID: '+id+'</small><div style="display:flex;gap:8px;flex-wrap:wrap">'+visibilityActions+editAction+reportActions+removeAction+'</div></article>';
+      const reporter=isReport&&item.reporter_id?'<small>Reported by member ID: '+escape(item.reporter_id)+'</small>':'';
+      return '<article data-central-id="'+id+'" data-current-title="'+escape(item.title||item.name||'')+'" data-current-body="'+escape(item.body||item.description||'')+'" style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><strong>'+label+'</strong><span>'+status+'</span></div><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">'+preview+'</p>'+reporter+'<small>'+escape(date)+' · ID: '+id+'</small><div style="display:flex;gap:8px;flex-wrap:wrap">'+visibilityActions+editAction+reportActions+removeAction+'</div></article>';
     }).join('');
   }
   function renderCentralAudit(items) {
