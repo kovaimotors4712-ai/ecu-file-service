@@ -2713,6 +2713,7 @@ test('Website Page Text Manager uses allowlisted plain-text fields and excludes 
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
   const html = fs.readFileSync(path.join(__dirname,'admin.html'),'utf8');
   const client = fs.readFileSync(path.join(__dirname,'site-page-content.js'),'utf8');
+  const auth = fs.readFileSync(path.join(__dirname,'auth.js'),'utf8');
   const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201183000_site_page_text_manager.sql'),'utf8');
   assert.match(server,/async function handlePublicSitePageContent/);
   assert.match(server,/async function handleAdminSitePageContent/);
@@ -2720,6 +2721,7 @@ test('Website Page Text Manager uses allowlisted plain-text fields and excludes 
   assert.match(admin,/site-page-content-form/);
   assert.match(html,/Page Text & SEO Manager/);
   assert.match(client,/\/api\/site-page-content\?slug=/);
+  assert.match(auth,/site-page-content\.js/);
   assert.match(client,/textContent/);
   assert.doesNotMatch(client,/innerHTML/);
   assert.match(migration,/create table if not exists public\.site_page_content/i);
