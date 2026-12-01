@@ -1320,8 +1320,7 @@ test('static source contains real Realtime subscriptions and no polling/deprecat
   const term = (code) => String.fromCharCode(...code);
   const forbidden = [term([102,105,108,101,84,111,66,97,115,101,54,52]), term([102,105,108,101,66,97,115,101,54,52])];
   for (const value of forbidden) assert.equal(files.toLowerCase().includes(value.toLowerCase()),false,value);
-  // The only periodic timer is the privacy-minimal member-presence heartbeat in auth.js.
-  for (const name of ['app.js','admin.js','server.js']) {
+  for (const name of ['auth.js','app.js','admin.js','server.js']) {
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname,name),'utf8'),/setInterval\(/,name+' must not add polling');
   }
   assert.match(files,/\.channel\(/);
