@@ -555,6 +555,51 @@
       ownerPolicyMessage.classList.add('admin-error');
     }finally{button.disabled=false;}
   });
+  const sitePageContentForm=document.querySelector('#site-page-content-form');
+  const sitePageSelect=document.querySelector('#site-page-select');
+  const sitePageContentMessage=document.querySelector('#site-page-content-message');
+  const sitePageFields={
+    meta_title:document.querySelector('#site-page-meta-title'),
+    meta_description:document.querySelector('#site-page-meta-description'),
+    hero_heading:document.querySelector('#site-page-hero-heading'),
+    hero_highlight:document.querySelector('#site-page-hero-highlight'),
+    hero_intro:document.querySelector('#site-page-hero-intro')
+  };
+  let sitePageContentCache={};
+  function renderSitePageContent(){
+    if(!sitePageSelect)return;
+    const content=sitePageContentCache[sitePageSelect.value]||{};
+    Object.entries(sitePageFields).forEach(([key,field])=>{if(field)field.value=content[key]||'';});
+    if(sitePageContentMessage){sitePageContentMessage.classList.remove('admin-error');sitePageContentMessage.textContent='Editing '+sitePageSelect.options[sitePageSelect.selectedIndex].text+'. Blank fields keep the built-in page text.';}
+  }
+  async function loadSitePageContent(){
+    if(!sitePageContentForm)return;
+    try{
+      const result=await adminApi('/api/admin/site-page-content');
+      sitePageContentCache={};
+      (Array.isArray(result.pages)?result.pages:[]).forEach(page=>{sitePageContentCache[page.page_slug]=page.content||{};});
+      renderSitePageContent();
+    }catch(error){
+      if(sitePageContentMessage){sitePageContentMessage.textContent=error.message+' Apply the site page text migration before using this manager.';sitePageContentMessage.classList.add('admin-error');}
+    }
+  }
+  sitePageSelect?.addEventListener('change',renderSitePageContent);
+  sitePageContentForm?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=sitePageContentForm.querySelector('button[type="submit"]');
+    const content={};
+    Object.entries(sitePageFields).forEach(([key,field])=>{content[key]=field?field.value.trim():'';});
+    button.disabled=true;
+    sitePageContentMessage?.classList.remove('admin-error');
+    try{
+      const result=await adminApi('/api/admin/site-page-content',{method:'PATCH',body:JSON.stringify({page_slug:sitePageSelect.value,content})});
+      sitePageContentCache[sitePageSelect.value]=result.page?.content||{};
+      renderSitePageContent();
+      if(sitePageContentMessage)sitePageContentMessage.textContent='Page text saved. Refresh the public page to see the changes.'+(result.auditLogged===false?' Activity log entry could not be recorded.':'');
+    }catch(error){
+      if(sitePageContentMessage){sitePageContentMessage.textContent=error.message;sitePageContentMessage.classList.add('admin-error');}
+    }finally{button.disabled=false;}
+  });
   async function loadSiteContent() {
     const list = document.querySelector('#site-content-list');
     try {
@@ -1307,6 +1352,7 @@
     await loadAdvertisingInquiries();
     await loadAdvertisingQuotes();
     await loadSiteContent();
+    await loadSitePageContent();
     await loadSoftwareProducts();
     await loadMembers();
     await loadAdminCustomerRequests();
