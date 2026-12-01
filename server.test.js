@@ -2804,5 +2804,5 @@ test('Workshop directory inline JavaScript parses and page text loader is served
     .filter(Boolean);
   assert.ok(inlineScripts.length > 0);
   for (const source of inlineScripts) assert.doesNotThrow(() => new vm.Script(source));
-  assert.match(server,/const publicFiles = new Set\\([\\s\\S]*site-page-content\\.js/);
+  assert.match(server,/const publicFiles = new Set\([\s\S]*site-page-content\.js/);
 });
