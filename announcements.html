@@ -46,4 +46,5 @@
  fetch('/api/site-content',{headers:{Accept:'application/json'}}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load updates');render(d.items);}).catch(()=>{grid.replaceChildren();
   const card=el('article','content-card');card.append(el('span','tag','Current notices'),el('h2','','Announcements and offers'),el('p','','Live announcements could not be loaded right now. No unverified offers are displayed. Visit the service and guide pages for current information.'),el('a','','Explore ECU file services ↗'));card.querySelector('a').href='/ecu-file-services.html';grid.append(card);});
 })();
-</script></body></html>
+</script>  <script src="/site-page-content.js" defer></script>
+</body></html>
