@@ -113,8 +113,42 @@
   function formatINR(paise) { return new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', minimumFractionDigits:0, maximumFractionDigits:2 }).format(Number(paise || 0) / 100); }
   function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
 
+  let memberPresenceTimer = null;
+  let memberPresenceInFlight = false;
+  async function sendMemberPresence(eventName = 'heartbeat', keepalive = false) {
+    if (memberPresenceInFlight || !session?.user?.id) return;
+    memberPresenceInFlight = true;
+    try {
+      const token = await accessToken();
+      if (!token) return;
+      await fetch('/api/member-presence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ event: eventName }),
+        keepalive: Boolean(keepalive)
+      });
+    } catch (_) {
+      // Presence is informational and must never interrupt sign-in or customer workflows.
+    } finally {
+      memberPresenceInFlight = false;
+    }
+  }
+  function startMemberPresence() {
+    if (memberPresenceTimer || !session?.user?.id) return;
+    sendMemberPresence('heartbeat');
+    memberPresenceTimer = window.setInterval(() => sendMemberPresence('heartbeat'), 60000);
+  }
+  function stopMemberPresence(keepalive = false) {
+    if (memberPresenceTimer) window.clearInterval(memberPresenceTimer);
+    memberPresenceTimer = null;
+    sendMemberPresence('leave', keepalive);
+  }
+  window.addEventListener('pagehide', () => {
+    if (session?.user?.id) sendMemberPresence('leave', true);
+  });
   function saveSession(next) {
     const previousUserId = session?.user?.id;
+    if (previousUserId && (!next?.user?.id || next.user.id !== previousUserId)) stopMemberPresence(true);
     session = next;
     if (next) {
       const serialized = JSON.stringify(next);
@@ -202,6 +236,7 @@
     if (pendingPanel) pendingPanel.hidden = !signedIn;
     if (notificationPanel) notificationPanel.hidden = !signedIn;
     if (signedIn) {
+      startMemberPresence();
       loadCustomerNotifications();
       subscribeToOrders();
       if (dialog?.open) { loadCustomerOrders(); loadPendingCheckouts(); }
@@ -380,7 +415,7 @@
     supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, isConfigured: () => configured, getSession: () => session, getAuthEvent: () => authEvent, getAccessToken: accessToken, request, rest, upload, download,
     async signIn(email, password) { const result = await request('auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } }); saveSession(withExpiry(result)); return result; },
     async signUp(email, password) { const result = await request('auth/v1/signup', { method: 'POST', body: { email, password } }); if (result.access_token) saveSession(withExpiry(result)); return result; },
-    async signOut() { try { if (session?.access_token) await request('auth/v1/logout', { method: 'POST' }); } finally { unsubscribeRealtime(); saveSession(null); } },
+    async signOut() { stopMemberPresence(true); try { if (session?.access_token) await request('auth/v1/logout', { method: 'POST' }); } finally { unsubscribeRealtime(); saveSession(null); } },
     auth: {
       async updateUser(attributes) { return request('auth/v1/user', { method: 'PUT', body: attributes }); },
       async getUser() { return request('auth/v1/user'); },
