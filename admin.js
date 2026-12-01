@@ -932,7 +932,7 @@
       do{const result=await memberRequest('GET',undefined,page);batch=Array.isArray(result.users)?result.users:[];allUsers.push(...batch);page++;}while(batch.length===100&&page<=1000);
       memberUsers=allUsers;memberPage=1;memberHasNextPage=memberUsers.length>memberPageSize;
       renderMembers();
-      memberMessage.textContent='Loaded '+memberUsers.length+' total accounts. Last sign-in times are shown in local time.';
+      memberMessage.textContent='Loaded '+memberUsers.length+' total accounts. Account enabled means the account is not suspended; it does not mean the member is online. Last sign-in times are shown in local time.';
     }catch(error){
       memberList.textContent='Member accounts could not be loaded.';
       memberMessage.textContent=error.message;memberMessage.classList.add('admin-error');
