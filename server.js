@@ -2154,7 +2154,8 @@ async function handleAdminUsers(request,response){
       const invited=await supabaseRequest(token,'auth/v1/invite',{method:'POST',body:{email,data:{}} ,timeoutMs:20000});
       if(!invited.ok){const detail=await invited.json().catch(()=>({}));jsonResponse(response,invited.status===422?409:502,{error:detail.msg||detail.message||detail.error_description||'Invitation could not be sent. Check whether the account already exists.'});return true;}
       const user=await invited.json().catch(()=>({}));
-      jsonResponse(response,201,{invited:true,user:{id:user.id,email:user.email||email,created_at:user.created_at||null,banned_until:user.banned_until||null,role:'member'}});
+      const auditLogged=await writeCentralAdminAudit(admin,'invite','member',user.id||null,{member_id:user.id||null});
+      jsonResponse(response,201,{invited:true,auditLogged,user:{id:user.id,email:user.email||email,created_at:user.created_at||null,banned_until:user.banned_until||null,role:'member'}});
       return true;
     }
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){jsonResponse(response,400,{error:'Invalid member account ID.'});return true;}
@@ -2184,7 +2185,8 @@ async function handleAdminUsers(request,response){
       if(updated?.app_metadata?.role!=='admin'){
         jsonResponse(response,502,{error:'The role update could not be verified. Please refresh the member list before retrying.'});return true;
       }
-      jsonResponse(response,200,{updated:true,user:{id:updated.id||id,email:updated.email||targetEmail,role:'admin'}});return true;
+      const auditLogged=await writeCentralAdminAudit(admin,'grant_admin','member',id,{member_id:id,role:'admin'});
+      jsonResponse(response,200,{updated:true,auditLogged,user:{id:updated.id||id,email:updated.email||targetEmail,role:'admin'}});return true;
     }
     if(targetUser?.app_metadata?.role==='admin'){jsonResponse(response,403,{error:'Administrator accounts are protected from member-management actions.'});return true;}
     if(request.method==='PATCH'){
@@ -2193,13 +2195,15 @@ async function handleAdminUsers(request,response){
       const update=await supabaseRequest(token,'auth/v1/admin/users/'+encodeURIComponent(id),{method:'PUT',body:{ban_duration:action==='ban'?'876000h':'none'},timeoutMs:15000});
       if(!update.ok){jsonResponse(response,502,{error:'Member access could not be updated.'});return true;}
       const updated=await update.json().catch(()=>({}));
-      jsonResponse(response,200,{updated:true,user:{id:updated.id||id,email:updated.email||targetUser.email,banned_until:updated.banned_until||null}});
+      const auditLogged=await writeCentralAdminAudit(admin,action==='ban'?'suspend':'restore','member',id,{member_id:id});
+      jsonResponse(response,200,{updated:true,auditLogged,user:{id:updated.id||id,email:updated.email||targetUser.email,banned_until:updated.banned_until||null}});
       return true;
     }
     if(request.method==='DELETE'){
       const removed=await supabaseRequest(token,'auth/v1/admin/users/'+encodeURIComponent(id),{method:'DELETE',timeoutMs:15000});
       if(!removed.ok){jsonResponse(response,502,{error:'Member account could not be deleted. Related customer records may need to be retained.'});return true;}
-      jsonResponse(response,200,{deleted:true,id});
+      const auditLogged=await writeCentralAdminAudit(admin,'delete','member',id,{member_id:id});
+      jsonResponse(response,200,{deleted:true,auditLogged,id});
       return true;
     }
     jsonResponse(response,405,{error:'Method Not Allowed'});return true;
