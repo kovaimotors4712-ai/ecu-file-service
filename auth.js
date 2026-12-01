@@ -435,6 +435,7 @@
     }
   };
   window.EfsiSupabase = api;
+  if (session?.user?.id) startMemberPresence();
 
   const dialog = document.querySelector('#account-dialog');
   if (!dialog) return;
