@@ -2283,6 +2283,8 @@ async function handleAdminUsers(request,response){
 }
 
 
+let lastMemberPresenceCleanupAt = 0;
+
 async function handleMemberPresence(request,response){
   if(request.method==='POST'){
     const member=await requireCustomer(request);
@@ -2300,6 +2302,16 @@ async function handleMemberPresence(request,response){
         timeoutMs:10000
       });
       if(!result.ok){console.warn('[member-presence] Presence update failed.',{status:result.status});jsonResponse(response,503,{error:'Member activity could not be updated.'});return true;}
+      // Bound storage growth: prune tab sessions inactive for more than 30 days at most once per process per day.
+      const now=Date.now();
+      if(now-lastMemberPresenceCleanupAt>=86400000){
+        lastMemberPresenceCleanupAt=now;
+        const cutoff=encodeURIComponent(new Date(now-30*86400000).toISOString());
+        try{
+          const cleanup=await supabaseRequest(serviceToken(),'rest/v1/member_presence?last_seen_at=lt.'+cutoff,{method:'DELETE',prefer:'return=minimal',timeoutMs:10000});
+          if(!cleanup.ok)console.warn('[member-presence] Stale-session cleanup failed.',{status:cleanup.status});
+        }catch(_){console.warn('[member-presence] Stale-session cleanup failed.');}
+      }
       jsonResponse(response,200,{updated:true});
     }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Member activity update failed.'});}
     return true;
