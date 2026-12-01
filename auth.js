@@ -115,9 +115,22 @@
 
   let memberPresenceInFlight = false;
   let lastMemberPresenceSentAt = 0;
+  let memberPresenceSessionId = null;
+  function getMemberPresenceSessionId() {
+    if (memberPresenceSessionId) return memberPresenceSessionId;
+    try {
+      const key = 'efsi-presence-tab';
+      let value = sessionStorage.getItem(key);
+      if (!value) { value = window.crypto.randomUUID(); sessionStorage.setItem(key, value); }
+      memberPresenceSessionId = value;
+      return value;
+    } catch (_) { return null; }
+  }
   async function sendMemberPresence(eventName = 'heartbeat', keepalive = false, force = false) {
     const now = Date.now();
     if (memberPresenceInFlight || !session?.user?.id) return;
+    const tabSessionId = getMemberPresenceSessionId();
+    if (!tabSessionId) return;
     if (!force && eventName === 'heartbeat' && now - lastMemberPresenceSentAt < 60000) return;
     memberPresenceInFlight = true;
     lastMemberPresenceSentAt = now;
@@ -127,7 +140,7 @@
       await fetch('/api/member-presence', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ event: eventName }),
+        body: JSON.stringify({ event: eventName, session_id: tabSessionId }),
         keepalive: Boolean(keepalive)
       });
     } catch (_) {
