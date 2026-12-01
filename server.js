@@ -2291,10 +2291,11 @@ async function handleMemberPresence(request,response){
     try{
       const body=await readJson(request,2000);
       const event=String(body.event||'heartbeat');
-      if(!['heartbeat','leave'].includes(event)){jsonResponse(response,400,{error:'Invalid presence event.'});return true;}
-      const result=await supabaseRequest(serviceToken(),'rest/v1/member_presence?on_conflict=user_id',{
+      const sessionId=String(body.session_id||'');
+      if(!['heartbeat','leave'].includes(event)||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)){jsonResponse(response,400,{error:'Invalid presence event or tab session.'});return true;}
+      const result=await supabaseRequest(serviceToken(),'rest/v1/member_presence?on_conflict=user_id,session_id',{
         method:'POST',
-        body:{user_id:member.id,last_seen_at:new Date().toISOString()},
+        body:{user_id:member.id,session_id:sessionId,last_seen_at:new Date().toISOString(),is_online:event==='heartbeat'},
         prefer:'resolution=merge-duplicates,return=minimal',
         timeoutMs:10000
       });
@@ -2308,10 +2309,18 @@ async function handleMemberPresence(request,response){
     if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
     if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Member activity tracking is not configured.'});return true;}
     try{
-      const result=await supabaseRequest(serviceToken(),'rest/v1/member_presence?select=user_id,first_seen_at,last_seen_at&order=last_seen_at.desc&limit=1000',{timeoutMs:12000});
+      const result=await supabaseRequest(serviceToken(),'rest/v1/member_presence?select=user_id,first_seen_at,last_seen_at,is_online&order=last_seen_at.desc&limit=10000',{timeoutMs:12000});
       if(!result.ok){jsonResponse(response,502,{error:'Member activity could not be loaded.'});return true;}
       const rows=await result.json();
-      jsonResponse(response,200,{presence:Array.isArray(rows)?rows:[]});
+      const grouped=new Map();
+      for(const row of Array.isArray(rows)?rows:[]){
+        const current=grouped.get(row.user_id);
+        if(!current){grouped.set(row.user_id,{user_id:row.user_id,first_seen_at:row.first_seen_at,last_seen_at:row.last_seen_at,is_online:Boolean(row.is_online)});continue;}
+        if(row.first_seen_at&&(!current.first_seen_at||row.first_seen_at<current.first_seen_at))current.first_seen_at=row.first_seen_at;
+        if(row.last_seen_at&&(!current.last_seen_at||row.last_seen_at>current.last_seen_at))current.last_seen_at=row.last_seen_at;
+        current.is_online=current.is_online||Boolean(row.is_online);
+      }
+      jsonResponse(response,200,{presence:Array.from(grouped.values())});
     }catch(error){jsonResponse(response,502,{error:error.message||'Member activity could not be loaded.'});}
     return true;
   }
@@ -2357,8 +2366,11 @@ async function handleAdminMemberActivity(request,response){
   }
   let presence=null;
   try{
-    const p=await supabaseRequest(serviceToken(),'rest/v1/member_presence?select=first_seen_at,last_seen_at&user_id=eq.'+encodeURIComponent(userId)+'&limit=1',{timeoutMs:10000});
-    if(p.ok)presence=(await p.json())?.[0]||null;
+    const p=await supabaseRequest(serviceToken(),'rest/v1/member_presence?select=first_seen_at,last_seen_at,is_online&user_id=eq.'+encodeURIComponent(userId)+'&order=last_seen_at.desc&limit=100',{timeoutMs:10000});
+    if(p.ok){
+      const sessions=await p.json();
+      if(sessions.length)presence={first_seen_at:sessions.reduce((v,row)=>!v||row.first_seen_at<v?row.first_seen_at:v,null),last_seen_at:sessions.reduce((v,row)=>!v||row.last_seen_at>v?row.last_seen_at:v,null),is_online:sessions.some(row=>row.is_online)};
+    }
   }catch(_){}
   events.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
   jsonResponse(response,200,{events:events.slice(0,200),presence,unavailable});
