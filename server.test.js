@@ -2639,6 +2639,10 @@ test('owner approval rules hold only new community content for manual review', (
   assert.match(migration,/before insert on public\.workshop_reviews/i);
   assert.match(migration,/new\.is_hidden := true/i);
   assert.match(migration,/new\.status := 'pending'/i);
+  assert.match(migration,/\('workshops', true\)/i);
+  assert.match(migration,/\('workshop_reviews', true\)/i);
+  assert.match(migration,/new\.status := 'approved'/i);
+  assert.match(migration,/new\.status := 'published'/i);
   assert.match(migration,/existing content is not changed/i);
 });
 
