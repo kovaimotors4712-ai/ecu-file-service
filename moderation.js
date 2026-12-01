@@ -80,7 +80,7 @@
       body.body=next;
     }
     if(type==='workshop_reports'&&['resolve','dismiss','investigate'].includes(action)){const note=prompt('Optional moderation note:','');if(note===null)return;body.admin_note=note;}
-    try{const result=await request('POST',body);status.textContent=action+' completed.'+(result.auditLogged===false?' Activity log could not be saved.':'');await load();}
+    try{const result=await request('POST',body);status.textContent=action+' completed.';await load();if(result.auditLogged===false){status.textContent='Action completed, but the activity log could not be saved. Please record this action for follow-up.';status.classList.add('admin-error');}}
     catch(error){status.textContent=error.message;status.classList.add('admin-error');}
   }
   list.addEventListener('click',event=>{
