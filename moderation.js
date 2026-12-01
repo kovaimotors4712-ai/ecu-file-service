@@ -1,7 +1,15 @@
-(function(){
+(function init(){
   'use strict';
   const backend=window.EfsiSupabase;
-  if(!backend)return;
+  if(!backend){
+    init.attempts=(init.attempts||0)+1;
+    if(init.attempts<50){setTimeout(init,100);return;}
+    const form=document.querySelector('#moderator-auth');
+    const notice=document.querySelector('#moderator-auth-message');
+    form?.addEventListener('submit',event=>{event.preventDefault();if(notice){notice.textContent='The authentication service did not load. Refresh this page and try again.';notice.classList.add('admin-error');}});
+    if(notice){notice.textContent='The authentication service is still unavailable. Refresh this page before signing in.';notice.classList.add('admin-error');}
+    return;
+  }
   const login=document.querySelector('#moderator-login');
   const denied=document.querySelector('#moderator-denied');
   const dashboard=document.querySelector('#moderator-dashboard');
