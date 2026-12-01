@@ -673,7 +673,12 @@ test('central moderation preserves forum report status constraints and chat migr
   const migration=fs.readFileSync(path.join(__dirname,'supabase/migrations/20261127_central_chat_moderation_and_admin_audit.sql'),'utf8');
   assert.match(migration,/drop policy if exists forum_chat_read_public/i);
   assert.match(migration,/is_hidden = false/);
-  assert.match(migration,/grant update on public\.forum_chat_messages to authenticated/i);
+  assert.match(migration,/revoke update on table public\.forum_chat_messages from authenticated/i);
+  assert.match(migration,/grant update \(is_hidden, hidden_at, hidden_by\)[\s\S]*?to authenticated/i);
+  assert.doesNotMatch(migration,/grant update on public\.forum_chat_messages to authenticated/i);
+  const cmsMigration=fs.readFileSync(path.join(__dirname,'supabase/migrations/20261128_static_page_cms.sql'),'utf8');
+  assert.match(cmsMigration,/^begin;/i);
+  assert.match(cmsMigration,/commit;\s*$/i);
 });
 
 test('central moderation can edit and deactivate forum categories but cannot delete linked categories', async () => {
