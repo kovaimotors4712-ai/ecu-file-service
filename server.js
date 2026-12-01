@@ -2011,7 +2011,7 @@ async function handleAdminAuditEvent(request, response) {
     const body = await readJson(request,4096);
     const requestId = String(body.requestId || '');
     const event = String(body.event || '');
-    const allowed = new Set(['customer_reply_status_saved','customer_request_archived','customer_request_restored','forum_qa_published']);
+    const allowed = new Set(['customer_reply_status_saved','customer_request_archived','customer_request_restored','customer_request_deleted','forum_qa_published']);
     if (!allowed.has(event)) { jsonResponse(response,400,{error:'Unsupported admin activity event.'}); return true; }
     if (event !== 'forum_qa_published' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
       jsonResponse(response,400,{error:'Invalid customer request reference.'}); return true;
