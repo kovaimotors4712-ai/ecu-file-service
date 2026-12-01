@@ -4,7 +4,7 @@
 -- This file contains SELECT statements only.
 
 WITH expected(table_name) AS (
-  VALUES ('member_presence'), ('site_owner_content_policies'), ('community_admin_audit')
+  VALUES ('member_presence'), ('site_owner_content_policies'), ('community_admin_audit'), ('site_page_content')
 )
 SELECT
   e.table_name,
@@ -38,6 +38,10 @@ SELECT
   has_table_privilege('authenticated', 'public.community_admin_audit', 'TRUNCATE') AS authenticated_can_truncate_audit,
   has_table_privilege('service_role', 'public.community_admin_audit', 'SELECT') AS service_role_can_read_audit,
   has_table_privilege('service_role', 'public.community_admin_audit', 'INSERT') AS service_role_can_write_audit;
+  ,has_table_privilege('anon', 'public.site_page_content', 'SELECT') AS anon_can_read_page_content
+  ,has_table_privilege('authenticated', 'public.site_page_content', 'SELECT') AS authenticated_can_read_page_content
+  ,has_table_privilege('service_role', 'public.site_page_content', 'SELECT') AS service_role_can_read_page_content
+  ,has_table_privilege('service_role', 'public.site_page_content', 'INSERT') AS service_role_can_write_page_content
 
 SELECT
   tablename,
