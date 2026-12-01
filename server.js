@@ -2163,6 +2163,40 @@ async function handleAdminCentralModeration(request, response, url) {
 }
 
 
+
+const OWNER_POLICY_CONTENT_TYPES = ['forum_topics','forum_replies','forum_chat_messages','workshops','workshop_reviews'];
+async function handleAdminContentPolicies(request,response){
+  const admin=await requireAdmin(request);
+  if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
+  if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Owner content policies are not configured.'});return true;}
+  const token=serviceToken();
+  if(request.method==='GET'){
+    const result=await supabaseRequest(token,'rest/v1/site_owner_content_policies?select=content_type,approval_required,updated_at&order=content_type.asc',{timeoutMs:12000});
+    if(!result.ok){jsonResponse(response,503,{error:'Owner content policies are not available yet. Apply the owner policy migration first.'});return true;}
+    jsonResponse(response,200,{policies:await result.json()});return true;
+  }
+  if(request.method==='PATCH'){
+    try{
+      const body=await readJson(request,3000);
+      const contentType=String(body.content_type||'');
+      if(!OWNER_POLICY_CONTENT_TYPES.includes(contentType)||typeof body.approval_required!=='boolean'){
+        jsonResponse(response,400,{error:'Choose a supported content type and an approval setting.'});return true;
+      }
+      const result=await supabaseRequest(token,'rest/v1/site_owner_content_policies?on_conflict=content_type',{
+        method:'POST',
+        body:{content_type:contentType,approval_required:body.approval_required,updated_at:new Date().toISOString(),updated_by:admin.id},
+        prefer:'resolution=merge-duplicates,return=representation',
+        timeoutMs:12000
+      });
+      if(!result.ok){jsonResponse(response,503,{error:'Owner content policy could not be saved. Confirm the migration is applied.'});return true;}
+      const auditLogged=await writeCentralAdminAudit(admin,'update','content_policy',null,{content_type:contentType,approval_required:body.approval_required});
+      jsonResponse(response,200,{saved:true,auditLogged,policy:(await result.json())?.[0]||{content_type:contentType,approval_required:body.approval_required}});
+    }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Owner content policy could not be saved.'});}
+    return true;
+  }
+  jsonResponse(response,405,{error:'Method Not Allowed'});return true;
+}
+
 async function handleAdminUsers(request,response){
   const admin=await requireAdmin(request);
   if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
@@ -2433,6 +2467,7 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/software-products') return handlePublicSoftwareProducts(request, response);
   if (url.pathname === '/api/admin/software-products') return handleAdminSoftwareProducts(request, response);
   if (url.pathname === '/api/member-presence' || url.pathname === '/api/admin/member-presence') return handleMemberPresence(request, response);
+  if (url.pathname === '/api/admin/content-policies') return handleAdminContentPolicies(request, response);
   if (url.pathname === '/api/admin/users') return handleAdminUsers(request, response);
   if (url.pathname === '/api/admin/moderation') return handleAdminCentralModeration(request, response, url);
   if (url.pathname === '/api/admin/audit-event') return handleAdminAuditEvent(request, response);
