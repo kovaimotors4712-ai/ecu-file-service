@@ -2643,7 +2643,7 @@ test('member presence uses authenticated server identity and keeps the table pri
   assert.match(migration,/revoke all on table public\.member_presence from anon, authenticated/i);
   assert.match(migration,/grant all on table public\.member_presence to service_role/i);
   assert.match(migration,/member_presence_preserve_first_seen/i);
-  assert.match(migration,/new\\.first_seen_at := old\\.first_seen_at/i);
+  assert.match(migration,/new\.first_seen_at := old\.first_seen_at/i);
   assert.match(verification,/member_presence_preserve_first_seen/);
   assert.doesNotMatch(migration,/inet|user_agent|device_fingerprint|page_path/i);
 });
@@ -2670,11 +2670,11 @@ test('owner approval rules hold only new community content for manual review', (
   assert.match(migration,/\('workshop_reviews', true\)/i);
   assert.match(migration,/new\.status := 'approved'/i);
   assert.match(migration,/new\.status := 'published'/i);
-  assert.match(migration,/create policy forum_topics_insert_owner[\\s\\S]*is_hidden = coalesce/i);
-  assert.match(migration,/create policy forum_replies_insert_owner[\\s\\S]*is_hidden = coalesce/i);
-  assert.match(migration,/create policy forum_chat_insert_owner[\\s\\S]*is_hidden = coalesce/i);
-  assert.match(migration,/create policy workshops_owner_insert_pending[\\s\\S]*status = case/i);
-  assert.match(migration,/create policy workshop_reviews_owner_insert[\\s\\S]*status = case/i);
+  assert.match(migration,/create policy forum_topics_insert_owner[\s\S]*is_hidden = coalesce/i);
+  assert.match(migration,/create policy forum_replies_insert_owner[\s\S]*is_hidden = coalesce/i);
+  assert.match(migration,/create policy forum_chat_insert_owner[\s\S]*is_hidden = coalesce/i);
+  assert.match(migration,/create policy workshops_owner_insert_pending[\s\S]*status = case/i);
+  assert.match(migration,/create policy workshop_reviews_owner_insert[\s\S]*status = case/i);
   assert.match(migration,/existing content is not changed/i);
 });
 
