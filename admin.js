@@ -880,6 +880,15 @@
   const memberSearch=document.querySelector('#member-search');
   const inviteForm=document.querySelector('#member-invite-form');
   let memberUsers=[];
+  let memberPresenceById={};
+  async function loadMemberPresence(){
+    const token=await backend.getAccessToken();
+    const response=await fetch('/api/admin/member-presence',{headers:{Authorization:'Bearer '+token}});
+    const result=await parseJson(response);
+    if(!response.ok)throw new Error(result.error||'Member activity could not be loaded.');
+    memberPresenceById={};
+    (Array.isArray(result.presence)?result.presence:[]).forEach(row=>{if(row&&row.user_id)memberPresenceById[row.user_id]=row;});
+  }
   function memberStatus(user){return user.banned_until&&new Date(user.banned_until).getTime()>Date.now()?'Suspended':'Account enabled';}
   async function memberRequest(method,body,page){
     const token=await backend.getAccessToken();
@@ -896,6 +905,10 @@
     const filtered=memberUsers.filter(u=>(u.email+' '+u.id).toLowerCase().includes(q));
     const memberCount=memberUsers.filter(u=>u.role!=='admin').length;
     const adminCount=memberUsers.length-memberCount;
+    const now=Date.now();
+    const onlineCount=Object.values(memberPresenceById).filter(row=>row.last_seen_at&&now-new Date(row.last_seen_at).getTime()<=150000).length;
+    const presenceSummary=document.querySelector('#member-presence-summary');
+    if(presenceSummary)presenceSummary.textContent='Online now: '+onlineCount+' · Activity records: '+Object.keys(memberPresenceById).length+' · Online means a heartbeat within the last 2½ minutes.';
     const summary=document.querySelector('#member-summary');
     if(summary)summary.innerHTML='<div class="admin-member-metric"><span>Total accounts</span><strong>'+memberUsers.length+'</strong></div><div class="admin-member-metric"><span>Members</span><strong>'+memberCount+'</strong></div><div class="admin-member-metric"><span>Administrators</span><strong>'+adminCount+'</strong></div>';
     const pageCount=Math.max(1,Math.ceil(filtered.length/memberPageSize));
@@ -906,8 +919,13 @@
       const status=memberStatus(u),safeId=escape(u.id),safeEmail=escape(u.email||'(no email)');
       const created=u.created_at?new Date(u.created_at).toLocaleDateString():'—';
       const last=u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Never signed in';
+      const presence=memberPresenceById[u.id];
+      const lastActive=presence?.last_seen_at?new Date(presence.last_seen_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Not recorded yet';
+      const firstSeen=presence?.first_seen_at?new Date(presence.first_seen_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Not recorded yet';
+      const isOnline=Boolean(presence?.last_seen_at&&Date.now()-new Date(presence.last_seen_at).getTime()<=150000);
+      const presenceLabel=isOnline?'Online':'Offline';
       const approvedAdminTarget=String(u.email||'').trim().toLowerCase()==='kovaimotors4712@gmail.com';
-      return '<article style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap"><strong style="overflow-wrap:anywhere">'+safeEmail+'</strong><span>'+status+' · '+(u.role==='admin'?'Administrator':'Member')+'</span></div><small>Created '+created+' · Last sign-in '+last+'</small><small style="overflow-wrap:anywhere;color:#68756f">ID: '+safeId+'</small>'+(u.role==='admin'?'<p>Protected administrator account</p>':'<div style="display:flex;gap:8px;flex-wrap:wrap">'+(approvedAdminTarget?'<button type="button" class="button button-ghost" data-member-action="grant_admin" data-member-id="'+safeId+'">Make Admin</button>':'')+'<button type="button" class="button button-ghost" data-member-action="'+(status==='Suspended'?'unban':'ban')+'" data-member-id="'+safeId+'">'+(status==='Suspended'?'Restore access':'Suspend access')+'</button><button type="button" class="button button-ghost" data-member-action="delete" data-member-id="'+safeId+'" style="border-color:#b91c1c;color:#b91c1c">Delete account</button></div>')+'</article>';
+      return '<article style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap"><strong style="overflow-wrap:anywhere">'+safeEmail+'</strong><span>'+status+' · '+(u.role==='admin'?'Administrator':'Member')+'</span></div><small>Created '+created+' · Last sign-in '+last+'</small><small>Presence: '+presenceLabel+' · Last active: '+lastActive+' · First seen: '+firstSeen+'</small><small style="overflow-wrap:anywhere;color:#68756f">ID: '+safeId+'</small>'+(u.role==='admin'?'<p>Protected administrator account</p>':'<div style="display:flex;gap:8px;flex-wrap:wrap">'+(approvedAdminTarget?'<button type="button" class="button button-ghost" data-member-action="grant_admin" data-member-id="'+safeId+'">Make Admin</button>':'')+'<button type="button" class="button button-ghost" data-member-action="'+(status==='Suspended'?'unban':'ban')+'" data-member-id="'+safeId+'">'+(status==='Suspended'?'Restore access':'Suspend access')+'</button><button type="button" class="button button-ghost" data-member-action="delete" data-member-id="'+safeId+'" style="border-color:#b91c1c;color:#b91c1c">Delete account</button></div>')+'</article>';
     }).join('');
     memberPrev.disabled=memberPage<=1;
     memberNext.disabled=memberPage>=pageCount;
@@ -931,8 +949,9 @@
       const allUsers=[];let page=1,batch=[];
       do{const result=await memberRequest('GET',undefined,page);batch=Array.isArray(result.users)?result.users:[];allUsers.push(...batch);page++;}while(batch.length===100&&page<=1000);
       memberUsers=allUsers;memberPage=1;memberHasNextPage=memberUsers.length>memberPageSize;
+      try{await loadMemberPresence();}catch(presenceError){memberPresenceById={};const status=document.querySelector('#member-presence-summary');if(status)status.textContent='Member activity is unavailable: '+presenceError.message;}
       renderMembers();
-      memberMessage.textContent='Loaded '+memberUsers.length+' total accounts. Account enabled means the account is not suspended; it does not mean the member is online. Last sign-in times are shown in local time.';
+      memberMessage.textContent='Loaded '+memberUsers.length+' total accounts. Account enabled means the account is not suspended. Online status uses a 60-second heartbeat and changes to Offline after 2½ minutes without a heartbeat; exact browser-close time cannot always be detected.';
     }catch(error){
       memberList.textContent='Member accounts could not be loaded.';
       memberMessage.textContent=error.message;memberMessage.classList.add('admin-error');
