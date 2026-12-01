@@ -1111,8 +1111,9 @@
     }
     try {
       const result=await centralModerationRequest('POST',body);
-      moderationMessage.textContent=action.charAt(0).toUpperCase()+action.slice(1)+' completed.'+(result.auditLogged===false?' Warning: activity log could not be saved.':'');
+      moderationMessage.textContent=action.charAt(0).toUpperCase()+action.slice(1)+' completed.';
       await loadCentralModeration();
+      if(result.auditLogged===false){moderationMessage.textContent='Action completed, but the activity log could not be saved. Please record this action for follow-up.';moderationMessage.classList.add('admin-error');}
     } catch(error) {
       moderationMessage.textContent=error.message;
       moderationMessage.classList.add('admin-error');
