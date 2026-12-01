@@ -2663,3 +2663,18 @@ test('Workshop directory moderation uses the central audited API', () => {
   assert.match(server,/action === 'reject'\) payload=\{status:'rejected',is_verified:false/);
   assert.match(server,/writeCentralAdminAudit\(admin,action,type,id/);
 });
+
+
+test('Admin member activity history is owner-only and excludes private message bodies', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  assert.match(server,/async function handleAdminMemberActivity/);
+  assert.match(server,/const admin=await requireAdmin\(request\)/);
+  assert.match(server,/forum_topics\?select=id,title,created_at&author_id=eq\./);
+  assert.match(server,/forum_chat_messages\?select=id,created_at&author_id=eq\./);
+  assert.match(server,/forum_customer_requests\?select=id,request_type,status,created_at&user_id=eq\./);
+  assert.doesNotMatch(server,/forum_chat_messages\?select=id,body/);
+  assert.doesNotMatch(server,/forum_customer_requests\?select=id,body/);
+  assert.match(admin,/data-member-activity/);
+  assert.match(admin,/\/api\/admin\/member-activity\?userId=/);
+});
