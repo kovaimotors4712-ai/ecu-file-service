@@ -2025,17 +2025,19 @@ async function handleAdminCentralModeration(request, response, url) {
     const hasMoreByType = {};
     for (const key of selected) {
       const resource = CENTRAL_MODERATION_RESOURCES[key];
-      const result = await supabaseRequest(token,'rest/v1/'+resource.table+'?select='+resource.fields+'&order='+resource.order+'&limit='+limit+'&offset='+offset,{timeoutMs:15000});
+      const result = await supabaseRequest(token,'rest/v1/'+resource.table+'?select='+resource.fields+'&order='+resource.order+'&limit='+(limit+1)+'&offset='+offset,{timeoutMs:15000});
       if (!result.ok) { jsonResponse(response,502,{error:'Could not load '+key.replaceAll('_',' ')+'.'}); return true; }
       const rows = await result.json();
-      hasMoreByType[key] = rows.length === limit;
-      for (const item of rows) items.push({ ...item, content_type:key });
+      hasMoreByType[key] = rows.length > limit;
+      for (const item of rows.slice(0,limit)) items.push({ ...item, content_type:key });
     }
     items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
-    const auditResult = await supabaseRequest(token,'rest/v1/community_admin_audit?select=id,actor_id,action,target_type,target_id,details,created_at&order=created_at.desc,id.asc&limit='+auditLimit+'&offset='+auditOffset,{timeoutMs:12000});
+    const auditResult = await supabaseRequest(token,'rest/v1/community_admin_audit?select=id,actor_id,action,target_type,target_id,details,created_at&order=created_at.desc,id.asc&limit='+(auditLimit+1)+'&offset='+auditOffset,{timeoutMs:12000});
     if (!auditResult.ok) { jsonResponse(response,502,{error:'Admin activity log could not be loaded.'}); return true; }
-    const audit = await auditResult.json();
-    jsonResponse(response,200,{items,audit,limit,page,hasMoreByType,auditPage,auditHasMore:audit.length===auditLimit});
+    const auditRows = await auditResult.json();
+    const auditHasMore = auditRows.length > auditLimit;
+    const audit = auditRows.slice(0,auditLimit);
+    jsonResponse(response,200,{items,audit,limit,page,hasMoreByType,auditPage,auditHasMore});
     return true;
   }
   if (request.method !== 'POST') { jsonResponse(response,405,{error:'Method Not Allowed'}); return true; }
