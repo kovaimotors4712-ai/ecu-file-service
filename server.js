@@ -2243,6 +2243,42 @@ async function handleAdminUsers(request,response){
   }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Member action failed.'});return true;}
 }
 
+
+async function handleMemberPresence(request,response){
+  if(request.method==='POST'){
+    const member=await requireCustomer(request);
+    if(!member){jsonResponse(response,401,{error:'Sign in is required.'});return true;}
+    if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Member activity tracking is not configured.'});return true;}
+    try{
+      const body=await readJson(request,2000);
+      const event=String(body.event||'heartbeat');
+      if(!['heartbeat','leave'].includes(event)){jsonResponse(response,400,{error:'Invalid presence event.'});return true;}
+      const result=await supabaseRequest(serviceToken(),'rest/v1/member_presence?on_conflict=user_id',{
+        method:'POST',
+        body:{user_id:member.id,last_seen_at:new Date().toISOString()},
+        prefer:'resolution=merge-duplicates,return=minimal',
+        timeoutMs:10000
+      });
+      if(!result.ok){console.warn('[member-presence] Presence update failed.',{status:result.status});jsonResponse(response,503,{error:'Member activity could not be updated.'});return true;}
+      jsonResponse(response,200,{updated:true});
+    }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Member activity update failed.'});}
+    return true;
+  }
+  if(request.method==='GET'){
+    const admin=await requireAdmin(request);
+    if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
+    if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Member activity tracking is not configured.'});return true;}
+    try{
+      const result=await supabaseRequest(serviceToken(),'rest/v1/member_presence?select=user_id,first_seen_at,last_seen_at&order=last_seen_at.desc&limit=1000',{timeoutMs:12000});
+      if(!result.ok){jsonResponse(response,502,{error:'Member activity could not be loaded.'});return true;}
+      const rows=await result.json();
+      jsonResponse(response,200,{presence:Array.isArray(rows)?rows:[]});
+    }catch(error){jsonResponse(response,502,{error:error.message||'Member activity could not be loaded.'});}
+    return true;
+  }
+  jsonResponse(response,405,{error:'Method Not Allowed'});return true;
+}
+
 let dtcReferenceCache = null;
 let dtcReferencePromise = null;
 const DTC_REFERENCE_URL = 'https://foerbsnavi.github.io/OBDex/generic.min.json';
@@ -2396,6 +2432,7 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/site-content') return handlePublicSiteContent(request, response);
   if (url.pathname === '/api/software-products') return handlePublicSoftwareProducts(request, response);
   if (url.pathname === '/api/admin/software-products') return handleAdminSoftwareProducts(request, response);
+  if (url.pathname === '/api/member-presence' || url.pathname === '/api/admin/member-presence') return handleMemberPresence(request, response);
   if (url.pathname === '/api/admin/users') return handleAdminUsers(request, response);
   if (url.pathname === '/api/admin/moderation') return handleAdminCentralModeration(request, response, url);
   if (url.pathname === '/api/admin/audit-event') return handleAdminAuditEvent(request, response);
