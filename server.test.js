@@ -2692,3 +2692,13 @@ test('owner-control verification SQL is read-only', () => {
   assert.match(sql,/owner_policy_forum_topics/);
   assert.doesNotMatch(sql,/^\\s*(?:insert|update|delete|create|alter|drop|grant|revoke|truncate)\\b/im);
 });
+
+
+test('Admin activity log direct Data API privileges are removed', () => {
+  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201182000_admin_audit_acl_hardening.sql'),'utf8');
+  const verify = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
+  assert.match(migration,/revoke all on table public\.community_admin_audit from anon, authenticated/i);
+  assert.match(migration,/grant all on table public\.community_admin_audit to service_role/i);
+  assert.match(verify,/authenticated_can_truncate_audit/);
+  assert.match(verify,/authenticated_can_insert_audit/);
+});
