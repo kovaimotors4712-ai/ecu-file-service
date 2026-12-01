@@ -56,7 +56,8 @@ revoke all on function public.apply_owner_hidden_content_policy() from public, a
 create or replace function public.apply_owner_pending_content_policy()
 returns trigger
 language plpgsql
-as $$
+set search_path = ''
+as $
 declare
   needs_approval boolean;
 begin
