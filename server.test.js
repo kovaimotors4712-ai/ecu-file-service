@@ -2600,3 +2600,23 @@ test('public forum does not request or display editorial author labels', () => {
   const source = fs.readFileSync(path.join(__dirname, 'forum.js'), 'utf8');
   assert.doesNotMatch(source, /author_label|authorLabelMarkup|Community Contributor/);
 });
+
+
+test('member presence uses authenticated server identity and keeps the table private', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const auth = fs.readFileSync(path.join(__dirname,'auth.js'),'utf8');
+  const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201180000_member_presence.sql'),'utf8');
+  assert.match(server,/async function handleMemberPresence/);
+  assert.match(server,/const member=await requireCustomer\(request\)/);
+  assert.match(server,/const admin=await requireAdmin\(request\)/);
+  assert.match(server,/user_id:member\.id/);
+  assert.match(auth,/sendMemberPresence\('heartbeat'/);
+  assert.match(auth,/addEventListener\('pagehide'/);
+  assert.doesNotMatch(auth,/setInterval\(/);
+  assert.match(admin,/memberPresenceById/);
+  assert.match(migration,/enable row level security/i);
+  assert.match(migration,/revoke all on table public\.member_presence from anon, authenticated/i);
+  assert.match(migration,/grant all on table public\.member_presence to service_role/i);
+  assert.doesNotMatch(migration,/inet|user_agent|device_fingerprint|page_path/i);
+});
