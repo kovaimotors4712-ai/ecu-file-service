@@ -1444,7 +1444,7 @@ async function handleAdminSiteSettings(request, response) {
       const payload={id:true,telegram_url:telegram,updated_at:new Date().toISOString(),updated_by:admin.id};
       const result=await supabaseRequest(token,'rest/v1/site_public_settings?on_conflict=id',{method:'POST',prefer:'resolution=merge-duplicates,return=representation',body:payload,timeoutMs:12000});
       if(!result.ok){jsonResponse(response,502,{error:'Telegram link could not be saved.'});return true;}
-      jsonResponse(response,200,{settings:{telegram_url:telegram}});return true;
+      const auditLogged=await writeCentralAdminAudit(admin,'update','site_settings',null,{setting:'telegram_url'});jsonResponse(response,200,{settings:{telegram_url:telegram},auditLogged});return true;
     } catch(error) { jsonResponse(response,error.statusCode||400,{error:error.message||'Invalid Telegram link.'});return true; }
   }
   jsonResponse(response,405,{error:'Method Not Allowed'});return true;
@@ -1582,7 +1582,7 @@ async function handleAdminSiteContent(request, response) {
       const payload = announcementPayload(body, admin.id);
       const result = await supabaseRequest(token, 'rest/v1/site_announcements?select=*', { method:'POST', prefer:'return=representation', body:payload, timeoutMs:12000 });
       if (!result.ok) { jsonResponse(response, 502, { error:'Announcement could not be saved.' }); return true; }
-      jsonResponse(response, 201, { item:(await result.json())?.[0] || null }); return true;
+      const item=(await result.json())?.[0]||null;const auditLogged=item?await writeCentralAdminAudit(admin,'create','site_announcement',item.id,{kind:item.kind,is_published:item.is_published===true}):false;jsonResponse(response,201,{item,auditLogged});return true;
     } catch (error) { jsonResponse(response, error.statusCode || 400, { error:error.message || 'Invalid content.' }); return true; }
   }
   if (request.method === 'DELETE') {
@@ -1594,7 +1594,7 @@ async function handleAdminSiteContent(request, response) {
       if (!result.ok) { jsonResponse(response, 502, { error:'Announcement could not be deleted.' }); return true; }
       const rows = await result.json();
       if (!rows || !rows.length) { jsonResponse(response, 404, { error:'Announcement not found.' }); return true; }
-      jsonResponse(response, 200, { deleted:true }); return true;
+      const auditLogged=await writeCentralAdminAudit(admin,'delete','site_announcement',id,{content_area:'announcements_offers_ads'});jsonResponse(response,200,{deleted:true,auditLogged});return true;
     } catch (error) { jsonResponse(response, error.statusCode || 400, { error:error.message || 'Announcement could not be deleted.' }); return true; }
   }
   if (request.method === 'PATCH') {
@@ -1607,7 +1607,7 @@ async function handleAdminSiteContent(request, response) {
       if (!result.ok) { jsonResponse(response, 502, { error:'Announcement could not be updated.' }); return true; }
       const rows = await result.json();
       if (!rows?.length) { jsonResponse(response, 404, { error:'Announcement not found.' }); return true; }
-      jsonResponse(response, 200, { item:rows[0] }); return true;
+      const auditLogged=await writeCentralAdminAudit(admin,'update','site_announcement',id,{fields:Object.keys(payload),is_published:rows[0].is_published===true});jsonResponse(response,200,{item:rows[0],auditLogged});return true;
     } catch (error) { jsonResponse(response, error.statusCode || 400, { error:error.message || 'Invalid content.' }); return true; }
   }
   jsonResponse(response, 405, { error:'Method Not Allowed' }); return true;
@@ -1961,12 +1961,12 @@ async function handleAdminSoftwareProducts(request,response){
   const token=serviceToken();
   if(request.method==='GET'){const result=await supabaseRequest(token,'rest/v1/software_products?select=id,title,description,version,price_paise,price_visible,currency,image_url,sort_order,is_published,created_at,updated_at&order=sort_order.asc,created_at.desc&limit=1000',{timeoutMs:12000});if(!result.ok){jsonResponse(response,502,{error:'Software listings could not be loaded.'});return true;}jsonResponse(response,200,{items:(await result.json()).map(item=>({...item,image_url:softwareCoverUrl(item)}))});return true;}
   if(request.method==='DELETE'){try{const body=await readJson(request,12000),id=String(body.id||'');if(!/^[0-9a-f-]{36}$/i.test(id)){jsonResponse(response,400,{error:'Invalid software listing reference.'});return true;}
-    const removed=await supabaseRequest(token,'rest/v1/software_products?id=eq.'+encodeURIComponent(id),{method:'DELETE',prefer:'return=representation',timeoutMs:12000});if(!removed.ok){const detail=await removed.text().catch(()=> '');const linked= /foreign key|constraint|referenced/i.test(detail);jsonResponse(response,linked?409:502,{error:linked?'This software has customer request history and cannot be permanently deleted. Use Hide to remove it from the public store while preserving customer records.':'Software listing could not be deleted. Please retry.'});return true;}const rows=await removed.json().catch(()=>[]);if(!rows?.length){jsonResponse(response,404,{error:'Software listing not found.'});return true;}jsonResponse(response,200,{deleted:true});return true;
+    const removed=await supabaseRequest(token,'rest/v1/software_products?id=eq.'+encodeURIComponent(id),{method:'DELETE',prefer:'return=representation',timeoutMs:12000});if(!removed.ok){const detail=await removed.text().catch(()=> '');const linked= /foreign key|constraint|referenced/i.test(detail);jsonResponse(response,linked?409:502,{error:linked?'This software has customer request history and cannot be permanently deleted. Use Hide to remove it from the public store while preserving customer records.':'Software listing could not be deleted. Please retry.'});return true;}const rows=await removed.json().catch(()=>[]);if(!rows?.length){jsonResponse(response,404,{error:'Software listing not found.'});return true;}const auditLogged=await writeCentralAdminAudit(admin,'delete','software_product',id,{});jsonResponse(response,200,{deleted:true,auditLogged});return true;
   }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Software listing could not be deleted.'});return true;}}
   if(request.method==='POST'||request.method==='PATCH'){try{const body=await readJson(request,12000),partial=request.method==='PATCH';let id='';if(partial){id=String(body.id||'');if(!/^[0-9a-f-]{36}$/i.test(id)){jsonResponse(response,400,{error:'Invalid software listing reference.'});return true;}}
     const payload=softwareProductPayload(body,admin.id,partial),fields='id,title,description,version,price_paise,price_visible,currency,image_url,sort_order,is_published,created_at,updated_at',endpoint=partial?'rest/v1/software_products?id=eq.'+encodeURIComponent(id)+'&select='+fields:'rest/v1/software_products?select='+fields;
     const result=await supabaseRequest(token,endpoint,{method:partial?'PATCH':'POST',prefer:'return=representation',body:payload,timeoutMs:12000});if(!result.ok){jsonResponse(response,502,{error:'Software listing could not be saved.'});return true;}
-    const rows=await result.json();if(partial&&!rows?.length){jsonResponse(response,404,{error:'Software listing not found.'});return true;}jsonResponse(response,partial?200:201,{item:rows?.[0]?{...rows[0],image_url:softwareCoverUrl(rows[0])}:null});return true;
+    const rows=await result.json();if(partial&&!rows?.length){jsonResponse(response,404,{error:'Software listing not found.'});return true;}const saved=rows?.[0]||null;const auditLogged=saved?await writeCentralAdminAudit(admin,partial?'update':'create','software_product',saved.id,{is_published:saved.is_published===true,fields:Object.keys(payload)}):false;jsonResponse(response,partial?200:201,{item:saved?{...saved,image_url:softwareCoverUrl(saved)}:null,auditLogged});return true;
   }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Invalid software listing.'});return true;}}
   jsonResponse(response,405,{error:'Method Not Allowed'});return true;
 }
