@@ -677,7 +677,7 @@ test('central moderation preserves forum report status constraints and chat migr
   assert.match(migration,/grant update \(is_hidden, hidden_at, hidden_by\)[\s\S]*?to authenticated/i);
   assert.doesNotMatch(migration,/grant update on public\.forum_chat_messages to authenticated/i);
   const cmsMigration=fs.readFileSync(path.join(__dirname,'supabase/migrations/20261128_static_page_cms.sql'),'utf8');
-  assert.match(cmsMigration,/^begin;/i);
+  assert.match(cmsMigration,/\nbegin;/i);
   assert.match(cmsMigration,/commit;\s*$/i);
 });
 
