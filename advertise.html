@@ -25,4 +25,5 @@ form.addEventListener('submit',async e=>{e.preventDefault();status.className='fo
 const fd=new FormData(form);const payload={businessName:fd.get('businessName'),contactName:fd.get('contactName'),email:fd.get('email'),phone:fd.get('phone'),website:fd.get('website'),adType:fd.get('adType'),message:fd.get('message'),website_trap:fd.get('website_trap')};
 try{const r=await fetch('/api/advertising/inquiries',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not submit enquiry.');form.reset();status.textContent=d.message||'Thank you. Your enquiry has been received.';}catch(err){status.classList.add('error');status.textContent=err.message||'Enquiry could not be submitted. Please retry.';}finally{button.disabled=false;}
 });})();
-</script></body></html>
+</script>  <script src="/site-page-content.js" defer></script>
+</body></html>
