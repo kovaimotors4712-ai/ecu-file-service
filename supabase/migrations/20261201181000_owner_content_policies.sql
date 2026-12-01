@@ -29,8 +29,8 @@ values
   ('forum_topics', false),
   ('forum_replies', false),
   ('forum_chat_messages', false),
-  ('workshops', false),
-  ('workshop_reviews', false)
+  ('workshops', true),
+  ('workshop_reviews', true)
 on conflict (content_type) do nothing;
 
 create or replace function public.apply_owner_hidden_content_policy()
@@ -62,8 +62,13 @@ begin
   from public.site_owner_content_policies
   where content_type = tg_table_name;
 
-  if coalesce(needs_approval, false) then
+  if coalesce(needs_approval, true) then
     new.status := 'pending';
+  elsif tg_table_name = 'workshops' then
+    new.status := 'approved';
+    new.is_verified := false;
+  else
+    new.status := 'published';
   end if;
   return new;
 end;
