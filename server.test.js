@@ -718,6 +718,16 @@ test('central moderation can suspend and restore workshop listings without expos
   assert.doesNotMatch(serverSource,/workshops: \{[^}]*phone,whatsapp/);
 });
 
+test('moderation dashboards keep failed audit logging warnings visible after refreshing records', () => {
+  const admin=fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  const moderator=fs.readFileSync(path.join(__dirname,'moderation.js'),'utf8');
+  assert.match(admin,/await loadCentralModeration\(\);\s*if\(result\.auditLogged===false\)\{moderationMessage\.textContent=/);
+  assert.match(moderator,/await load\(\);if\(result\.auditLogged===false\)\{status\.textContent=/);
+  assert.match(admin,/activity log could not be saved/i);
+  assert.match(moderator,/activity log could not be saved/i);
+});
+
+
 test('central moderation edit cards retain the current title and body for safe prefilled editing', () => {
   const adminSource=fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
   assert.ok(adminSource.includes("data-current-title=\"'+escape(item.title||item.name||'')+'\""));
