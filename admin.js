@@ -968,7 +968,7 @@
       const isOnline=Boolean(presence?.last_seen_at&&Date.now()-new Date(presence.last_seen_at).getTime()<=150000);
       const presenceLabel=isOnline?'Online':'Offline';
       const approvedAdminTarget=String(u.email||'').trim().toLowerCase()==='kovaimotors4712@gmail.com';
-      return '<article style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap"><strong style="overflow-wrap:anywhere">'+safeEmail+'</strong><span>'+status+' · '+(u.role==='admin'?'Administrator':'Member')+'</span></div><small>Created '+created+' · Last sign-in '+last+'</small><small>Presence: '+presenceLabel+' · Last active: '+lastActive+' · First seen: '+firstSeen+'</small><small style="overflow-wrap:anywhere;color:#68756f">ID: '+safeId+'</small>'+(u.role==='admin'?'<p>Protected administrator account</p>':'<div style="display:flex;gap:8px;flex-wrap:wrap">'+(approvedAdminTarget?'<button type="button" class="button button-ghost" data-member-action="grant_admin" data-member-id="'+safeId+'">Make Admin</button>':'')+'<button type="button" class="button button-ghost" data-member-action="'+(status==='Suspended'?'unban':'ban')+'" data-member-id="'+safeId+'">'+(status==='Suspended'?'Restore access':'Suspend access')+'</button><button type="button" class="button button-ghost" data-member-action="delete" data-member-id="'+safeId+'" style="border-color:#b91c1c;color:#b91c1c">Delete account</button></div>')+'</article>';
+      return '<article style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap"><strong style="overflow-wrap:anywhere">'+safeEmail+'</strong><span>'+status+' · '+(u.role==='admin'?'Administrator':'Member')+'</span></div><small>Created '+created+' · Last sign-in '+last+'</small><small>Presence: '+presenceLabel+' · Last active: '+lastActive+' · First seen: '+firstSeen+'</small><small style="overflow-wrap:anywhere;color:#68756f">ID: '+safeId+'</small><button type="button" class="button button-ghost" data-member-activity="'+safeId+'">View activity history</button><div data-member-activity-panel="'+safeId+'" hidden style="border:1px solid #dce3df;border-radius:8px;padding:12px;background:#f8faf8"></div>'+(u.role==='admin'?'<p>Protected administrator account</p>':'<div style="display:flex;gap:8px;flex-wrap:wrap">'+(approvedAdminTarget?'<button type="button" class="button button-ghost" data-member-action="grant_admin" data-member-id="'+safeId+'">Make Admin</button>':'')+'<button type="button" class="button button-ghost" data-member-action="'+(status==='Suspended'?'unban':'ban')+'" data-member-id="'+safeId+'">'+(status==='Suspended'?'Restore access':'Suspend access')+'</button><button type="button" class="button button-ghost" data-member-action="delete" data-member-id="'+safeId+'" style="border-color:#b91c1c;color:#b91c1c">Delete account</button></div>')+'</article>';
     }).join('');
     memberPrev.disabled=memberPage<=1;
     memberNext.disabled=memberPage>=pageCount;
@@ -1008,6 +1008,27 @@
     finally{button.disabled=false;}
   });
   memberList.addEventListener('click',async function(event){
+    const activityButton=event.target.closest('button[data-member-activity]');
+    if(activityButton){
+      const id=activityButton.dataset.memberActivity;
+      const panel=memberList.querySelector('[data-member-activity-panel="'+id+'"]');
+      if(!panel)return;
+      if(!panel.hidden){panel.hidden=true;activityButton.textContent='View activity history';return;}
+      panel.hidden=false;panel.textContent='Loading member activity…';activityButton.disabled=true;
+      try{
+        const result=await adminApi('/api/admin/member-activity?userId='+encodeURIComponent(id));
+        const events=Array.isArray(result.events)?result.events:[];
+        const presence=result.presence||memberPresenceById[id]||{};
+        const first=presence.first_seen_at?new Date(presence.first_seen_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Not recorded';
+        const last=presence.last_seen_at?new Date(presence.last_seen_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Not recorded';
+        panel.innerHTML='<strong>Member activity</strong><p><small>First seen: '+escape(first)+' · Last active: '+escape(last)+'</small></p>'+
+          (events.length?events.map(item=>'<p style="margin:8px 0;border-top:1px solid #e2e8e3;padding-top:8px"><strong>'+escape(item.type)+'</strong><br>'+escape(item.label)+'<br><small>'+escape(item.created_at?new Date(item.created_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Time unavailable')+'</small></p>').join(''):'<p>No recorded member activity was found.</p>')+
+          (result.unavailable?.length?'<small>Some activity sources could not be loaded: '+escape(result.unavailable.join(', '))+'</small>':'');
+        activityButton.textContent='Hide activity history';
+      }catch(error){panel.textContent=error.message||'Member activity could not be loaded.';}
+      finally{activityButton.disabled=false;}
+      return;
+    }
     const button=event.target.closest('button[data-member-action]');if(!button)return;
     const id=button.dataset.memberId,action=button.dataset.memberAction;
     if(action==='delete'&&!confirm('Permanently delete this member account? This may affect their sign-in and related records.'))return;
