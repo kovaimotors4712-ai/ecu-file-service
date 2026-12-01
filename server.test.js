@@ -634,17 +634,19 @@ test('public forum topic pages render only visible topics and visible replies as
 
 
 
-test('admin forum editorial publishing is labelled and guarded by a single invoker transaction', () => {
+test('admin forum publishing uses the organization name without fictional identities or public editorial labels', () => {
   const adminHtml = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
   const adminJs = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
   const forumJs = fs.readFileSync(path.join(__dirname, 'forum.js'), 'utf8');
   const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261114_forum_editorial_display_names.sql'), 'utf8');
   assert.match(adminHtml, /id="admin-forum-post-form"/);
-  assert.match(adminJs, /rpc\/admin_create_forum_post_pair/);
+  assert.match(adminHtml, /Posts are published under ECU File Service India/);
+  assert.match(adminJs, /adminForumPublisherName = 'ECU File Service India'/);
+  assert.doesNotMatch(adminHtml, /Community Contributor · Editorial|Generate display names|Question display name|Answer display name/);
+  assert.doesNotMatch(adminJs, /randomForumDisplayName|adminForumFirstNames/);
   assert.match(migration, /SECURITY INVOKER/);
   assert.match(migration, /auth\.jwt\(\) -> 'app_metadata' ->> 'role'/);
-  assert.match(migration, /Community Contributor · Editorial/);
-  assert.match(forumJs, /authorLabelMarkup/);
+  assert.doesNotMatch(forumJs, /author_label|authorLabelMarkup|Community Contributor/);
   assert.match(forumJs, /author_display_name/);
 });
 
@@ -2243,7 +2245,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261118-sticky-folders/);
-  assert.match(adminHtml, /admin\.js\?v=20261119-forum-post-manager/);
+  assert.match(adminHtml, /admin\.js\?v=20261201-central-moderation/);
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
@@ -2577,3 +2579,24 @@ test('public software catalogue API loads up to 1000 published products in admin
   for (const item of items) assert.doesNotMatch(String(item.description || ''), /licen[cs]e|licensing/i);
 });
 
+
+
+test('central moderation is isolated behind admin/moderator authorization and retains content safely', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261127_central_chat_moderation_and_admin_audit.sql'), 'utf8');
+  assert.ok(source.includes('async function requireCommunityModerator'));
+  assert.ok(source.includes("['admin','moderator']"));
+  assert.ok(source.includes("url.pathname === '/api/admin/moderation'"));
+  assert.ok(source.includes('Only an administrator can permanently delete content'));
+  assert.ok(source.includes('Workshop records are retained to preserve reviews and reports'));
+  assert.ok(source.includes('Forum categories are retained to protect existing discussions'));
+  assert.ok(migration.includes('revoke update on table public.forum_chat_messages from authenticated'));
+  assert.ok(migration.includes('grant update (is_hidden, hidden_at, hidden_by)'));
+  assert.ok(migration.trimEnd().endsWith('commit;'));
+  assert.ok(source.includes("'moderation.html', 'moderation.js'"));
+});
+
+test('public forum does not request or display editorial author labels', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'forum.js'), 'utf8');
+  assert.doesNotMatch(source, /author_label|authorLabelMarkup|Community Contributor/);
+});
