@@ -1,0 +1,72 @@
+-- Read-only verification for the additive owner-control migrations.
+-- Run after applying 20261201180000_member_presence.sql and
+-- 20261201181000_owner_content_policies.sql to the intended Supabase project.
+-- This file contains SELECT statements only.
+
+WITH expected(table_name) AS (
+  VALUES ('member_presence'), ('site_owner_content_policies')
+)
+SELECT
+  e.table_name,
+  to_regclass(format('public.%I', e.table_name)) IS NOT NULL AS table_exists,
+  coalesce(c.relrowsecurity, false) AS rls_enabled,
+  coalesce(c.relforcerowsecurity, false) AS force_rls
+FROM expected e
+LEFT JOIN pg_class c ON c.relname = e.table_name
+LEFT JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+WHERE c.oid IS NULL OR n.oid IS NOT NULL
+ORDER BY e.table_name;
+
+SELECT
+  has_table_privilege('anon', 'public.member_presence', 'SELECT') AS anon_can_read_presence,
+  has_table_privilege('authenticated', 'public.member_presence', 'SELECT') AS authenticated_can_read_presence,
+  has_table_privilege('authenticated', 'public.member_presence', 'INSERT') AS authenticated_can_write_presence,
+  has_table_privilege('service_role', 'public.member_presence', 'SELECT') AS service_role_can_read_presence,
+  has_table_privilege('service_role', 'public.member_presence', 'INSERT') AS service_role_can_write_presence,
+  has_table_privilege('anon', 'public.site_owner_content_policies', 'INSERT') AS anon_can_write_owner_policies,
+  has_table_privilege('authenticated', 'public.site_owner_content_policies', 'SELECT') AS authenticated_can_read_approval_policy,
+  has_table_privilege('authenticated', 'public.site_owner_content_policies', 'INSERT') AS authenticated_can_insert_owner_policy,
+  has_table_privilege('authenticated', 'public.site_owner_content_policies', 'UPDATE') AS authenticated_can_update_owner_policy,
+  has_table_privilege('service_role', 'public.site_owner_content_policies', 'INSERT') AS service_role_can_write_owner_policy;
+
+SELECT
+  tablename,
+  policyname,
+  roles,
+  cmd,
+  qual AS using_expression,
+  with_check AS with_check_expression
+FROM pg_policies
+WHERE schemaname = 'public'
+  AND tablename = 'site_owner_content_policies'
+ORDER BY policyname;
+
+WITH expected(trigger_name, table_name) AS (
+  VALUES
+    ('owner_policy_forum_topics','forum_topics'),
+    ('owner_policy_forum_replies','forum_replies'),
+    ('owner_policy_forum_chat_messages','forum_chat_messages'),
+    ('owner_policy_workshops','workshops'),
+    ('owner_policy_workshop_reviews','workshop_reviews')
+)
+SELECT
+  e.table_name,
+  e.trigger_name,
+  t.oid IS NOT NULL AS trigger_exists,
+  CASE WHEN t.oid IS NOT NULL THEN pg_get_triggerdef(t.oid, true) END AS trigger_definition
+FROM expected e
+LEFT JOIN pg_namespace n ON n.nspname = 'public'
+LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = e.table_name
+LEFT JOIN pg_trigger t ON t.tgrelid = c.oid AND t.tgname = e.trigger_name AND NOT t.tgisinternal
+ORDER BY e.table_name;
+
+SELECT
+  p.proname AS function_name,
+  p.prosecdef AS security_definer,
+  has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_can_execute,
+  has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_can_execute
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.proname IN ('apply_owner_hidden_content_policy','apply_owner_pending_content_policy')
+ORDER BY p.proname;
