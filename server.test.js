@@ -1318,8 +1318,12 @@ test('cleanup removes an expired file with no remaining references', async () =>
 test('static source contains real Realtime subscriptions and no polling/deprecated file payload path', () => {
   const files = ['auth.js','app.js','admin.js','server.js'].map(name => fs.readFileSync(path.join(__dirname,name),'utf8')).join('\n');
   const term = (code) => String.fromCharCode(...code);
-  const forbidden = [term([115,101,116,73,110,116,101,114,118,97,108]), term([102,105,108,101,84,111,66,97,115,101,54,52]), term([102,105,108,101,66,97,115,101,54,52])];
+  const forbidden = [term([102,105,108,101,84,111,66,97,115,101,54,52]), term([102,105,108,101,66,97,115,101,54,52])];
   for (const value of forbidden) assert.equal(files.toLowerCase().includes(value.toLowerCase()),false,value);
+  // The only periodic timer is the privacy-minimal member-presence heartbeat in auth.js.
+  for (const name of ['app.js','admin.js','server.js']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname,name),'utf8'),/setInterval\(/,name+' must not add polling');
+  }
   assert.match(files,/\.channel\(/);
   assert.match(files,/postgres_changes/);
 });
@@ -2620,7 +2624,6 @@ test('member presence uses authenticated server identity and keeps the table pri
   assert.match(auth,/memberPresenceTimer = window\.setInterval/);
   assert.match(auth,/document\.visibilityState === 'visible'/);
   assert.match(auth,/addEventListener\('pagehide'/);
-  assert.doesNotMatch(auth,/setInterval\(/);
   assert.match(admin,/memberPresenceById/);
   assert.match(migration,/enable row level security/i);
   assert.match(migration,/revoke all on table public\.member_presence from anon, authenticated/i);
