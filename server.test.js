@@ -2653,6 +2653,7 @@ test('member presence uses authenticated server identity and keeps the table pri
 test('owner approval rules hold only new community content for manual review', () => {
   const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  const forum = fs.readFileSync(path.join(__dirname,'forum.js'),'utf8');
   const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201181000_owner_content_policies.sql'),'utf8');
   assert.match(server,/async function handleAdminContentPolicies/);
   assert.match(server,/const admin=await requireAdmin\(request\)/);
@@ -2677,6 +2678,10 @@ test('owner approval rules hold only new community content for manual review', (
   assert.match(migration,/create policy workshops_owner_insert_pending[\s\S]*status = case/i);
   assert.match(migration,/create policy workshop_reviews_owner_insert[\s\S]*status = case/i);
   assert.match(migration,/existing content is not changed/i);
+  assert.match(forum,/Topic submitted for approval/);
+  assert.match(forum,/Reply submitted for approval/);
+  assert.match(forum,/Message submitted for approval/);
+  assert.match(forum,/is_hidden/);
 });
 
 
@@ -2707,7 +2712,7 @@ test('Workshop registration does not require a public contact number and legacy 
   const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
   const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
   assert.match(migration,/alter column phone drop not null/i);
-  assert.match(migration,/revoke select on table public\.workshops from anon, authenticated/i);
+  assert.match(migration,/revoke select on table public\.workshops from public, anon, authenticated/i);
   assert.match(migration,/grant select \([\s\S]*opening_hours[\s\S]*\) on table public\.workshops to anon, authenticated/i);
   assert.match(page,/name="pincode"/);
   assert.doesNotMatch(page,/name="phone"|name="whatsapp"|name="website_url"/i);
