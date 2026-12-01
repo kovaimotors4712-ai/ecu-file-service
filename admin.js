@@ -994,7 +994,7 @@
       memberUsers=allUsers;memberPage=1;memberHasNextPage=memberUsers.length>memberPageSize;
       try{await loadMemberPresence();}catch(presenceError){memberPresenceById={};const status=document.querySelector('#member-presence-summary');if(status)status.textContent='Member activity is unavailable: '+presenceError.message;}
       renderMembers();
-      memberMessage.textContent='Loaded '+memberUsers.length+' total accounts. Account enabled means the account is not suspended. Online status uses a 60-second heartbeat and changes to Offline after 2½ minutes without a heartbeat; exact browser-close time cannot always be detected.';
+      memberMessage.textContent='Loaded '+memberUsers.length+' total accounts. Account enabled means the account is not suspended. Activity is recorded on page use and interaction events, throttled to at most once per 60 seconds; status changes to Offline after 2½ minutes without a heartbeat. Exact browser-close time cannot always be detected.';
     }catch(error){
       memberList.textContent='Member accounts could not be loaded.';
       memberMessage.textContent=error.message;memberMessage.classList.add('admin-error');
