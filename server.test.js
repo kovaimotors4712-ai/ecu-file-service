@@ -1376,6 +1376,7 @@ test('public contact uses Telegram only and retains private support paths', () =
   assert.doesNotMatch(workshops,/whatsapp|wa\.me/i);
   assert.doesNotMatch(workshops,/href=[\"']tel:/i);
   assert.doesNotMatch(workshops,/Call workshop|w\.website_url&&urlSafe/);
+  assert.doesNotMatch(workshops,/name=[\"'](?:phone|website_url)[\"']/i);
   assert.doesNotMatch(workshops,/select=id,owner_id,name,description,services,address,city,state,pincode,phone,website_url/);
 });
 test('repository contains no stale local payment-state instructions', () => {
