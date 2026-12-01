@@ -634,17 +634,19 @@ test('public forum topic pages render only visible topics and visible replies as
 
 
 
-test('admin forum editorial publishing is labelled and guarded by a single invoker transaction', () => {
+test('admin forum publishing uses the organization name without fictional identities or public editorial labels', () => {
   const adminHtml = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
   const adminJs = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
   const forumJs = fs.readFileSync(path.join(__dirname, 'forum.js'), 'utf8');
   const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261114_forum_editorial_display_names.sql'), 'utf8');
   assert.match(adminHtml, /id="admin-forum-post-form"/);
-  assert.match(adminJs, /rpc\/admin_create_forum_post_pair/);
+  assert.match(adminHtml, /Posts are published under ECU File Service India/);
+  assert.match(adminJs, /adminForumPublisherName = 'ECU File Service India'/);
+  assert.doesNotMatch(adminHtml, /Community Contributor · Editorial|Generate display names|Question display name|Answer display name/);
+  assert.doesNotMatch(adminJs, /randomForumDisplayName|adminForumFirstNames/);
   assert.match(migration, /SECURITY INVOKER/);
   assert.match(migration, /auth\.jwt\(\) -> 'app_metadata' ->> 'role'/);
-  assert.match(migration, /Community Contributor · Editorial/);
-  assert.match(forumJs, /authorLabelMarkup/);
+  assert.doesNotMatch(forumJs, /author_label|authorLabelMarkup|Community Contributor/);
   assert.match(forumJs, /author_display_name/);
 });
 
