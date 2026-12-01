@@ -2115,7 +2115,15 @@ async function handleAdminCentralModeration(request, response, url) {
     } else if (type === 'workshops') {
       if (action === 'hide') payload={status:'suspended',updated_at:new Date().toISOString()};
       else if (action === 'restore' || action === 'publish') payload={status:'approved',updated_at:new Date().toISOString()};
-      else { jsonResponse(response,400,{error:'Workshop listings can only be suspended or restored here.'}); return true; }
+      else if (action === 'edit') {
+        const name=cleanSiteText(body.title,120), description=cleanSiteText(body.body,5000);
+        const services=cleanSiteText(body.services,1200), address=cleanSiteText(body.address,300);
+        const city=cleanSiteText(body.city,100), state=cleanSiteText(body.state,100);
+        const pincode=cleanSiteText(body.pincode,20), openingHours=cleanSiteText(body.opening_hours,300);
+        if (name.length<2 || description.length<10) { jsonResponse(response,400,{error:'Enter a valid workshop name and description.'}); return true; }
+        if (pincode && !/^[A-Za-z0-9 -]{3,20}$/.test(pincode)) { jsonResponse(response,400,{error:'Enter a valid workshop postal code.'}); return true; }
+        payload={name,description,services,address,city,state,pincode,opening_hours:openingHours,updated_at:new Date().toISOString()};
+      } else { jsonResponse(response,400,{error:'Workshop listings can be edited, suspended or restored here.'}); return true; }
     } else if (type === 'workshop_reviews') {
       if (action === 'hide') payload={status:'hidden'};
       else if (action === 'restore' || action === 'publish') payload={status:'published'};
