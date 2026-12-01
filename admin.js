@@ -954,7 +954,17 @@
   const moderationFilter = document.querySelector('#central-moderation-filter');
   const auditList = document.querySelector('#central-admin-audit-list');
   const moderationSearch = document.querySelector('#central-moderation-search');
+  const moderationPrev = document.querySelector('#central-moderation-prev');
+  const moderationNext = document.querySelector('#central-moderation-next');
+  const moderationPageLabel = document.querySelector('#central-moderation-page-label');
+  const auditPrev = document.querySelector('#central-audit-prev');
+  const auditNext = document.querySelector('#central-audit-next');
+  const auditPageLabel = document.querySelector('#central-audit-page-label');
   let centralModerationItems = [];
+  let centralModerationPage = 1;
+  let centralAuditPage = 1;
+  let centralModerationHasMore = false;
+  let centralAuditHasMore = false;
 
   async function centralModerationRequest(method='GET', body=null) {
     const session=backend.getSession();
@@ -962,7 +972,7 @@
     if(!token)throw new Error('Admin sign-in expired. Please sign in again.');
     const selectedType=moderationFilter?.value||'all';
     const requestType=method==='GET'&&['forum_reports','workshop_reports'].includes(selectedType)?'all':selectedType;
-    const url='/api/admin/moderation'+(method==='GET'?'?type='+encodeURIComponent(requestType)+'&limit=100':'');
+    const url='/api/admin/moderation'+(method==='GET'?'?type='+encodeURIComponent(requestType)+'&limit=50&page='+centralModerationPage+'&auditPage='+centralAuditPage:'');
     const response=await fetch(url,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     const result=await parseJson(response);
     if(!response.ok)throw new Error(result.error||'Moderation request failed.');
@@ -1035,9 +1045,17 @@
     try {
       const result=await centralModerationRequest('GET');
       centralModerationItems=Array.isArray(result.items)?result.items:[];
+      centralModerationHasMore=Object.values(result.hasMoreByType||{}).some(Boolean);
+      centralAuditHasMore=result.auditHasMore===true;
       renderCentralModeration(centralModerationItems);
       renderCentralAudit(result.audit||[]);
-      moderationMessage.textContent='Loaded '+(result.items?.length||0)+' records (up to 100 per content type). Older records may not appear yet. Hidden content remains stored and can be restored.';
+      if(moderationPrev)moderationPrev.disabled=centralModerationPage<=1;
+      if(moderationNext)moderationNext.disabled=!centralModerationHasMore;
+      if(moderationPageLabel)moderationPageLabel.textContent='Page '+centralModerationPage+' · 50 per content type';
+      if(auditPrev)auditPrev.disabled=centralAuditPage<=1;
+      if(auditNext)auditNext.disabled=!centralAuditHasMore;
+      if(auditPageLabel)auditPageLabel.textContent='Page '+centralAuditPage+' · 50 activity entries';
+      moderationMessage.textContent='Loaded page '+centralModerationPage+' ('+(result.items?.length||0)+' content records). Older records can be opened with Next. Hidden content remains stored and can be restored.';
     } catch(error) {
       moderationList.textContent='Moderation records could not be loaded.';
       moderationMessage.textContent=error.message;
@@ -1087,8 +1105,12 @@
     runCentralModerationAction(button.dataset.centralType,button.dataset.centralId,button.dataset.centralAction).finally(()=>{button.disabled=false;});
   });
   document.querySelector('#central-moderation-refresh')?.addEventListener('click',loadCentralModeration);
-  moderationFilter?.addEventListener('change',loadCentralModeration);
+  moderationFilter?.addEventListener('change',()=>{centralModerationPage=1;loadCentralModeration();});
   moderationSearch?.addEventListener('input',()=>renderCentralModeration(centralModerationItems));
+  moderationPrev?.addEventListener('click',()=>{if(centralModerationPage>1){centralModerationPage--;loadCentralModeration();}});
+  moderationNext?.addEventListener('click',()=>{if(centralModerationHasMore){centralModerationPage++;loadCentralModeration();}});
+  auditPrev?.addEventListener('click',()=>{if(centralAuditPage>1){centralAuditPage--;loadCentralModeration();}});
+  auditNext?.addEventListener('click',()=>{if(centralAuditHasMore){centralAuditPage++;loadCentralModeration();}});
 
   const adminForumForm = document.querySelector('#admin-forum-post-form');
   const adminForumCategory = document.querySelector('#admin-forum-category');
