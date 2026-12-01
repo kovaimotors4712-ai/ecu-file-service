@@ -1018,7 +1018,7 @@
       const hidden=item.is_hidden===true||item.status==='hidden'||(type==='forum_categories'&&item.is_active===false)||(type==='workshops'&&['suspended','rejected'].includes(item.status));
       const isResolved=['resolved','dismissed'].includes(item.status);
       const canHide=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews','workshops'].includes(type);
-      const canEdit=['forum_categories','forum_topics','forum_replies','workshop_reviews'].includes(type);
+      const canEdit=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews'].includes(type);
       const reportActions=isReport&&!isResolved?((type==='workshop_reports'?'<button type="button" class="button button-ghost" data-central-action="investigate" data-central-type="'+type+'" data-central-id="'+id+'">Investigate</button>':'')+'<button type="button" class="button button-ghost" data-central-action="resolve" data-central-type="'+type+'" data-central-id="'+id+'">Resolve</button><button type="button" class="button button-ghost" data-central-action="dismiss" data-central-type="'+type+'" data-central-id="'+id+'">Dismiss</button>'):'';
       const visibilityAction=type==='workshop_reviews'?(item.status==='pending'?'publish':hidden?'restore':'hide'):type==='workshops'?(item.status==='approved'?'hide':hidden?'restore':'publish'):(hidden?'restore':'hide');
       const visibilityLabel=type==='workshops'&&visibilityAction==='publish'?'Approve':visibilityAction==='publish'?'Publish':visibilityAction==='restore'?'Restore':'Hide';
