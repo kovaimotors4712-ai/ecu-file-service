@@ -118,3 +118,13 @@ WHERE schemaname = 'public'
     'workshop_reviews_owner_insert'
   )
 ORDER BY tablename, policyname;
+
+
+-- Verify workshop directory reads cannot expose legacy contact columns.
+SELECT
+  has_column_privilege('anon', 'public.workshops', 'id', 'SELECT') AS anon_can_read_workshop_id,
+  has_column_privilege('anon', 'public.workshops', 'name', 'SELECT') AS anon_can_read_workshop_name,
+  has_column_privilege('anon', 'public.workshops', 'phone', 'SELECT') AS anon_can_read_workshop_phone,
+  has_column_privilege('anon', 'public.workshops', 'whatsapp', 'SELECT') AS anon_can_read_workshop_whatsapp,
+  has_column_privilege('anon', 'public.workshops', 'website_url', 'SELECT') AS anon_can_read_workshop_website,
+  (SELECT is_nullable = 'YES' FROM information_schema.columns WHERE table_schema='public' AND table_name='workshops' AND column_name='phone') AS workshop_phone_is_optional;
