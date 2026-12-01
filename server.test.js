@@ -2621,8 +2621,9 @@ test('member presence uses authenticated server identity and keeps the table pri
   assert.match(server,/const admin=await requireAdmin\(request\)/);
   assert.match(server,/user_id:member\.id/);
   assert.match(auth,/sendMemberPresence\('heartbeat'/);
-  assert.match(auth,/memberPresenceTimer = window\.setInterval/);
-  assert.match(auth,/document\.visibilityState === 'visible'/);
+  assert.match(auth,/\['pointerdown','pointermove','keydown','touchstart','scroll','focus'\]/);
+  assert.match(auth,/document\.visibilityState === 'hidden'/);
+  assert.doesNotMatch(auth,/setInterval\(|memberPresenceTimer/);
   assert.match(auth,/addEventListener\('pagehide'/);
   assert.match(admin,/memberPresenceById/);
   assert.match(migration,/enable row level security/i);
