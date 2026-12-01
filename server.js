@@ -1973,14 +1973,14 @@ async function handleAdminSoftwareProducts(request,response){
 
 
 const CENTRAL_MODERATION_RESOURCES = {
-  forum_categories: { table:'forum_categories', fields:'id,slug,title,description,sort_order,is_active,created_at', order:'sort_order.asc' },
-  forum_topics: { table:'forum_topics', fields:'id,title,body,author_display_name,created_at,is_hidden,is_locked', order:'created_at.desc' },
-  forum_replies: { table:'forum_replies', fields:'id,topic_id,body,author_display_name,created_at,is_hidden', order:'created_at.desc' },
-  forum_chat_messages: { table:'forum_chat_messages', fields:'id,author_id,body,created_at,is_hidden,hidden_at', order:'created_at.desc' },
-  workshop_reviews: { table:'workshop_reviews', fields:'id,workshop_id,reviewer_id,rating,title,body,status,created_at,updated_at', order:'created_at.desc' },
-  workshops: { table:'workshops', fields:'id,name,description,services,address,city,state,pincode,opening_hours,status,is_verified,created_at,updated_at', order:'created_at.desc' },
-  forum_reports: { table:'forum_reports', fields:'id,reporter_id,topic_id,reply_id,reason,status,created_at,resolved_by,resolved_at', order:'created_at.desc' },
-  workshop_reports: { table:'workshop_reports', fields:'id,reporter_id,workshop_id,review_id,reason,status,admin_note,created_at,resolved_by,resolved_at', order:'created_at.desc' }
+  forum_categories: { table:'forum_categories', fields:'id,slug,title,description,sort_order,is_active,created_at', order:'sort_order.asc,id.asc' },
+  forum_topics: { table:'forum_topics', fields:'id,title,body,author_display_name,created_at,is_hidden,is_locked', order:'created_at.desc,id.asc' },
+  forum_replies: { table:'forum_replies', fields:'id,topic_id,body,author_display_name,created_at,is_hidden', order:'created_at.desc,id.asc' },
+  forum_chat_messages: { table:'forum_chat_messages', fields:'id,author_id,body,created_at,is_hidden,hidden_at', order:'created_at.desc,id.asc' },
+  workshop_reviews: { table:'workshop_reviews', fields:'id,workshop_id,reviewer_id,rating,title,body,status,created_at,updated_at', order:'created_at.desc,id.asc' },
+  workshops: { table:'workshops', fields:'id,name,description,services,address,city,state,pincode,opening_hours,status,is_verified,created_at,updated_at', order:'created_at.desc,id.asc' },
+  forum_reports: { table:'forum_reports', fields:'id,reporter_id,topic_id,reply_id,reason,status,created_at,resolved_by,resolved_at', order:'created_at.desc,id.asc' },
+  workshop_reports: { table:'workshop_reports', fields:'id,reporter_id,workshop_id,review_id,reason,status,admin_note,created_at,resolved_by,resolved_at', order:'created_at.desc,id.asc' }
 };
 const CENTRAL_MODERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -2011,21 +2011,31 @@ async function handleAdminCentralModeration(request, response, url) {
   if (request.method === 'GET') {
     const type = String(url.searchParams.get('type') || 'all');
     const requestedLimit = Number(url.searchParams.get('limit') || 50);
+    const requestedPage = Number(url.searchParams.get('page') || 1);
+    const requestedAuditPage = Number(url.searchParams.get('auditPage') || 1);
     const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.floor(requestedLimit))) : 50;
+    const page = Number.isInteger(requestedPage) ? Math.min(10000, Math.max(1, requestedPage)) : 1;
+    const auditPage = Number.isInteger(requestedAuditPage) ? Math.min(10000, Math.max(1, requestedAuditPage)) : 1;
+    const offset = (page - 1) * limit;
+    const auditLimit = 50;
+    const auditOffset = (auditPage - 1) * auditLimit;
     const selected = type === 'all' ? Object.keys(CENTRAL_MODERATION_RESOURCES) : [type];
     if (selected.some(key => !CENTRAL_MODERATION_RESOURCES[key])) { jsonResponse(response,400,{error:'Unknown moderation content type.'}); return true; }
     const items = [];
+    const hasMoreByType = {};
     for (const key of selected) {
       const resource = CENTRAL_MODERATION_RESOURCES[key];
-      const result = await supabaseRequest(token,'rest/v1/'+resource.table+'?select='+resource.fields+'&order='+resource.order+'&limit='+limit,{timeoutMs:15000});
+      const result = await supabaseRequest(token,'rest/v1/'+resource.table+'?select='+resource.fields+'&order='+resource.order+'&limit='+limit+'&offset='+offset,{timeoutMs:15000});
       if (!result.ok) { jsonResponse(response,502,{error:'Could not load '+key.replaceAll('_',' ')+'.'}); return true; }
       const rows = await result.json();
+      hasMoreByType[key] = rows.length === limit;
       for (const item of rows) items.push({ ...item, content_type:key });
     }
     items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
-    const auditResult = await supabaseRequest(token,'rest/v1/community_admin_audit?select=id,actor_id,action,target_type,target_id,details,created_at&order=created_at.desc&limit=50',{timeoutMs:12000});
+    const auditResult = await supabaseRequest(token,'rest/v1/community_admin_audit?select=id,actor_id,action,target_type,target_id,details,created_at&order=created_at.desc,id.asc&limit='+auditLimit+'&offset='+auditOffset,{timeoutMs:12000});
     if (!auditResult.ok) { jsonResponse(response,502,{error:'Admin activity log could not be loaded.'}); return true; }
-    jsonResponse(response,200,{items,audit:await auditResult.json(),limit});
+    const audit = await auditResult.json();
+    jsonResponse(response,200,{items,audit,limit,page,hasMoreByType,auditPage,auditHasMore:audit.length===auditLimit});
     return true;
   }
   if (request.method !== 'POST') { jsonResponse(response,405,{error:'Method Not Allowed'}); return true; }
