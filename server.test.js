@@ -2640,3 +2640,14 @@ test('owner approval rules hold only new community content for manual review', (
   assert.match(migration,/new\.status := 'pending'/i);
   assert.match(migration,/existing content is not changed/i);
 });
+
+
+test('Forum permanent deletion uses the central audited API without removing Moderator rights', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const forum = fs.readFileSync(path.join(__dirname,'forum.js'),'utf8');
+  assert.match(server,/moderatorDeleteTypes=\['forum_topics','forum_replies','forum_chat_messages'\]/);
+  assert.match(server,/actorRole === 'moderator' && moderatorDeleteTypes\.includes\(type\)/);
+  assert.match(forum,/submitCentralAction\(type, 'delete', targetId, \{ confirmPermanentDelete: true \}\)/);
+  assert.doesNotMatch(forum,/api\.rest\(table \+ '\?id=eq\.' \+ encodeURIComponent\(targetId\), \{ method: 'DELETE'/);
+  assert.match(server,/writeCentralAdminAudit\(admin,action,type,id/);
+});
