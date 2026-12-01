@@ -2315,10 +2315,10 @@ async function handleMemberPresence(request,response){
       const grouped=new Map();
       for(const row of Array.isArray(rows)?rows:[]){
         const current=grouped.get(row.user_id);
-        if(!current){grouped.set(row.user_id,{user_id:row.user_id,first_seen_at:row.first_seen_at,last_seen_at:row.last_seen_at,is_online:Boolean(row.is_online)});continue;}
+        if(!current){grouped.set(row.user_id,{user_id:row.user_id,first_seen_at:row.first_seen_at,last_seen_at:row.last_seen_at,is_online:Boolean(row.is_online&&row.last_seen_at&&Date.now()-new Date(row.last_seen_at).getTime()<=150000)});continue;}
         if(row.first_seen_at&&(!current.first_seen_at||row.first_seen_at<current.first_seen_at))current.first_seen_at=row.first_seen_at;
         if(row.last_seen_at&&(!current.last_seen_at||row.last_seen_at>current.last_seen_at))current.last_seen_at=row.last_seen_at;
-        current.is_online=current.is_online||Boolean(row.is_online);
+        current.is_online=current.is_online||Boolean(row.is_online&&row.last_seen_at&&Date.now()-new Date(row.last_seen_at).getTime()<=150000);
       }
       jsonResponse(response,200,{presence:Array.from(grouped.values())});
     }catch(error){jsonResponse(response,502,{error:error.message||'Member activity could not be loaded.'});}
@@ -2369,7 +2369,7 @@ async function handleAdminMemberActivity(request,response){
     const p=await supabaseRequest(serviceToken(),'rest/v1/member_presence?select=first_seen_at,last_seen_at,is_online&user_id=eq.'+encodeURIComponent(userId)+'&order=last_seen_at.desc&limit=100',{timeoutMs:10000});
     if(p.ok){
       const sessions=await p.json();
-      if(sessions.length)presence={first_seen_at:sessions.reduce((v,row)=>!v||row.first_seen_at<v?row.first_seen_at:v,null),last_seen_at:sessions.reduce((v,row)=>!v||row.last_seen_at>v?row.last_seen_at:v,null),is_online:sessions.some(row=>row.is_online)};
+      if(sessions.length)presence={first_seen_at:sessions.reduce((v,row)=>!v||row.first_seen_at<v?row.first_seen_at:v,null),last_seen_at:sessions.reduce((v,row)=>!v||row.last_seen_at>v?row.last_seen_at:v,null),is_online:sessions.some(row=>row.is_online&&row.last_seen_at&&Date.now()-new Date(row.last_seen_at).getTime()<=150000)};
     }
   }catch(_){}
   events.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
