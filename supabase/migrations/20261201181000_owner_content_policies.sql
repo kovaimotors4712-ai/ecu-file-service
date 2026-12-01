@@ -36,7 +36,8 @@ on conflict (content_type) do nothing;
 create or replace function public.apply_owner_hidden_content_policy()
 returns trigger
 language plpgsql
-as $$
+set search_path = ''
+as $
 declare
   needs_approval boolean;
 begin
@@ -49,7 +50,8 @@ begin
   end if;
   return new;
 end;
-$$;
+$;
+revoke all on function public.apply_owner_hidden_content_policy() from public, anon, authenticated;
 
 create or replace function public.apply_owner_pending_content_policy()
 returns trigger
@@ -72,7 +74,8 @@ begin
   end if;
   return new;
 end;
-$$;
+$;
+revoke all on function public.apply_owner_pending_content_policy() from public, anon, authenticated;
 
 drop trigger if exists owner_policy_forum_topics on public.forum_topics;
 create trigger owner_policy_forum_topics
