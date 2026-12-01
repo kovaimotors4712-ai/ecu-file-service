@@ -31,9 +31,13 @@ using (
   or public.forum_is_moderator()
 );
 
--- Table privilege enables the operation; the RLS policy below restricts it
--- to trusted admins/moderators only.
-grant update on public.forum_chat_messages to authenticated;
+-- Do not grant table-wide UPDATE: it would let a moderator change message
+-- bodies or ownership fields directly through the Data API. The service-role
+-- admin API handles moderation; authenticated staff receive only the three
+-- visibility metadata columns needed for direct, narrowly scoped moderation.
+revoke update on table public.forum_chat_messages from authenticated;
+grant update (is_hidden, hidden_at, hidden_by)
+  on table public.forum_chat_messages to authenticated;
 
 -- Only trusted admins/moderators can hide or restore chat messages.
 drop policy if exists forum_chat_moderator_update on public.forum_chat_messages;
