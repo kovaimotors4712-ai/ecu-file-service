@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 process.env.NODE_ENV = 'test';
 process.env.SUPABASE_URL = 'https://local-test.supabase.co';
@@ -2787,4 +2788,17 @@ test('Website Page Text Manager uses allowlisted plain-text fields and excludes 
     const source=fs.readFileSync(path.join(__dirname,page),'utf8');
     assert.match(source,/site-page-content\.js/,page+' page text loader');
   }
+});
+
+
+test('Workshop directory inline JavaScript parses and page text loader is served', () => {
+  const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const inlineScripts = [...page.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)]
+    .filter(match => !/\\bsrc\\s*=/i.test(match[1]) && !/application\\/ld\\+json/i.test(match[1]))
+    .map(match => match[2].trim())
+    .filter(Boolean);
+  assert.ok(inlineScripts.length > 0);
+  for (const source of inlineScripts) assert.doesNotThrow(() => new vm.Script(source));
+  assert.match(server,/const publicFiles = new Set\\([\\s\\S]*site-page-content\\.js/);
 });
