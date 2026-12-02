@@ -2596,6 +2596,10 @@ test('central moderation is isolated behind admin/moderator authorization and re
   assert.ok(source.includes("['admin','moderator']"));
   assert.ok(source.includes("url.pathname === '/api/admin/moderation'"));
   assert.ok(source.includes("moderatorDeleteTypes=['forum_topics','forum_replies','forum_chat_messages']"));
+  const central = source.slice(source.indexOf('async function handleAdminCentralModeration'), source.indexOf('const OWNER_POLICY_CONTENT_TYPES'));
+  assert.match(central,/const token = admin\.token;/);
+  assert.match(central,/const auditToken = serviceToken\(\);/);
+  assert.match(central,/supabaseRequest\(auditToken,'rest\/v1\/community_admin_audit/);
   assert.ok(source.includes("actorRole === 'moderator' && moderatorDeleteTypes.includes(type)"));
   assert.ok(source.includes('Workshop records are retained to preserve reviews and reports'));
   assert.ok(source.includes('Forum categories are retained to protect existing discussions'));
@@ -2678,6 +2682,10 @@ test('owner approval rules hold only new community content for manual review', (
   assert.match(migration,/create policy forum_chat_insert_owner[\s\S]*is_hidden = coalesce/i);
   assert.match(migration,/create policy workshops_owner_insert_pending[\s\S]*status = case/i);
   assert.match(migration,/create policy workshop_reviews_owner_insert[\s\S]*status = case/i);
+  assert.equal((migration.match(/as \$\$\ndeclare/g)||[]).length,2);
+  assert.equal((migration.match(/\n\$\$;\n/g)||[]).length,2);
+  assert.match(migration,/grant update \(title, description, is_active\) on public\.forum_categories to authenticated/i);
+  assert.match(migration,/create policy forum_categories_admin_update[\s\S]*auth\.jwt/i);
   assert.match(migration,/existing content is not changed/i);
   assert.match(migration,/function public\.apply_owner_hidden_content_policy\(\)[\s\S]*set search_path = ''/i);
   assert.match(migration,/function public\.apply_owner_pending_content_policy\(\)[\s\S]*set search_path = ''/i);
@@ -2734,6 +2742,9 @@ test('Admin member activity history is owner-only and excludes private message b
   assert.match(server,/const admin=await requireAdmin\(request\)/);
   assert.match(server,/forum_topics\?select=id,title,created_at&author_id=eq\./);
   assert.match(server,/forum_chat_messages\?select=id,created_at&author_id=eq\./);
+  const activity = server.slice(server.indexOf('async function handleAdminMemberActivity'), server.indexOf('const SITE_PAGE_SLUGS'));
+  assert.match(activity,/supabaseRequest\(admin\.token,'rest\/v1\/'\+source\[1\]/);
+  assert.match(activity,/supabaseRequest\(serviceToken\(\),'rest\/v1\/member_presence/);
   assert.match(server,/forum_customer_requests\?select=id,request_type,status,created_at&user_id=eq\./);
   assert.doesNotMatch(server,/forum_chat_messages\?select=id,body/);
   assert.doesNotMatch(server,/forum_customer_requests\?select=id,body/);
