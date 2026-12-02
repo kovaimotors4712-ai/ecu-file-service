@@ -57,7 +57,7 @@ function isUnsupportedElectricModel(brand, model) {
   });
 }
 
-const publicFiles = new Set(['index.html', 'manifest.json', 'sw.js', 'app-icon-192.svg', 'app-icon-512.svg', 'software-cover-ecu.svg', 'software-cover-diagnostics.svg', 'software-cover-immobilizer.svg', 'software-cover-airbag.svg', 'software-cover-emissions.svg', 'software-cover-adas.svg', 'software-cover-dashboard.svg', 'software-cover-electronics.svg', 'software-cover-workshop.svg', 'car-diagnostic-help.html', 'dtc-search.html', 'car-electrical-diagnostics.html', 'workshops.html', 'admin.html', 'moderation.html', 'moderation.js', 'advertising-quote.html', 'styles.css', 'admin.css', 'app.js', 'auth.js', 'supabase.js', 'admin.js', 'robots.txt', 'sitemap.xml', 'ecu-file-services.html', 'airbag-crash-clear.html', 'guides.html', 'ecu-fault-code-diagnosis.html', 'ecu-file-identification-original-backup.html', 'guides.css', 'forum.html', 'forum.css', 'forum.js', 'store.html', 'membership.html', 'announcements.html', 'advertise.html', 'terms.html', 'privacy.html', 'contact.html', 'about.html', 'international-ecu-file-support.html', 'vehicle-ecu-wiring-diagnostic-guide.html', 'googlea2bbe9d2fd8bede2.html', '9f6a3d1c8b7e4a2f9d0c6b5e1a8f3c7d.txt']);
+const publicFiles = new Set(['index.html', 'manifest.json', 'sw.js', 'app-icon-192.svg', 'app-icon-512.svg', 'software-cover-ecu.svg', 'software-cover-diagnostics.svg', 'software-cover-immobilizer.svg', 'software-cover-airbag.svg', 'software-cover-emissions.svg', 'software-cover-adas.svg', 'software-cover-dashboard.svg', 'software-cover-electronics.svg', 'software-cover-workshop.svg', 'car-diagnostic-help.html', 'dtc-search.html', 'car-electrical-diagnostics.html', 'workshops.html', 'admin.html', 'moderation.html', 'moderation.js', 'advertising-quote.html', 'styles.css', 'admin.css', 'app.js', 'auth.js', 'supabase.js', 'admin.js', 'site-page-content.js', 'robots.txt', 'sitemap.xml', 'ecu-file-services.html', 'airbag-crash-clear.html', 'guides.html', 'ecu-fault-code-diagnosis.html', 'ecu-file-identification-original-backup.html', 'guides.css', 'forum.html', 'forum.css', 'forum.js', 'store.html', 'membership.html', 'announcements.html', 'advertise.html', 'terms.html', 'privacy.html', 'contact.html', 'about.html', 'international-ecu-file-support.html', 'vehicle-ecu-wiring-diagnostic-guide.html', 'googlea2bbe9d2fd8bede2.html', '9f6a3d1c8b7e4a2f9d0c6b5e1a8f3c7d.txt']);
 const mime = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
@@ -1444,7 +1444,7 @@ async function handleAdminSiteSettings(request, response) {
       const payload={id:true,telegram_url:telegram,updated_at:new Date().toISOString(),updated_by:admin.id};
       const result=await supabaseRequest(token,'rest/v1/site_public_settings?on_conflict=id',{method:'POST',prefer:'resolution=merge-duplicates,return=representation',body:payload,timeoutMs:12000});
       if(!result.ok){jsonResponse(response,502,{error:'Telegram link could not be saved.'});return true;}
-      jsonResponse(response,200,{settings:{telegram_url:telegram}});return true;
+      const auditLogged=await writeCentralAdminAudit(admin,'update','site_settings',null,{setting:'telegram_url'});jsonResponse(response,200,{settings:{telegram_url:telegram},auditLogged});return true;
     } catch(error) { jsonResponse(response,error.statusCode||400,{error:error.message||'Invalid Telegram link.'});return true; }
   }
   jsonResponse(response,405,{error:'Method Not Allowed'});return true;
@@ -1582,7 +1582,7 @@ async function handleAdminSiteContent(request, response) {
       const payload = announcementPayload(body, admin.id);
       const result = await supabaseRequest(token, 'rest/v1/site_announcements?select=*', { method:'POST', prefer:'return=representation', body:payload, timeoutMs:12000 });
       if (!result.ok) { jsonResponse(response, 502, { error:'Announcement could not be saved.' }); return true; }
-      jsonResponse(response, 201, { item:(await result.json())?.[0] || null }); return true;
+      const item=(await result.json())?.[0]||null;const auditLogged=item?await writeCentralAdminAudit(admin,'create','site_announcement',item.id,{kind:item.kind,is_published:item.is_published===true}):false;jsonResponse(response,201,{item,auditLogged});return true;
     } catch (error) { jsonResponse(response, error.statusCode || 400, { error:error.message || 'Invalid content.' }); return true; }
   }
   if (request.method === 'DELETE') {
@@ -1594,7 +1594,7 @@ async function handleAdminSiteContent(request, response) {
       if (!result.ok) { jsonResponse(response, 502, { error:'Announcement could not be deleted.' }); return true; }
       const rows = await result.json();
       if (!rows || !rows.length) { jsonResponse(response, 404, { error:'Announcement not found.' }); return true; }
-      jsonResponse(response, 200, { deleted:true }); return true;
+      const auditLogged=await writeCentralAdminAudit(admin,'delete','site_announcement',id,{content_area:'announcements_offers_ads'});jsonResponse(response,200,{deleted:true,auditLogged});return true;
     } catch (error) { jsonResponse(response, error.statusCode || 400, { error:error.message || 'Announcement could not be deleted.' }); return true; }
   }
   if (request.method === 'PATCH') {
@@ -1607,7 +1607,7 @@ async function handleAdminSiteContent(request, response) {
       if (!result.ok) { jsonResponse(response, 502, { error:'Announcement could not be updated.' }); return true; }
       const rows = await result.json();
       if (!rows?.length) { jsonResponse(response, 404, { error:'Announcement not found.' }); return true; }
-      jsonResponse(response, 200, { item:rows[0] }); return true;
+      const auditLogged=await writeCentralAdminAudit(admin,'update','site_announcement',id,{fields:Object.keys(payload),is_published:rows[0].is_published===true});jsonResponse(response,200,{item:rows[0],auditLogged});return true;
     } catch (error) { jsonResponse(response, error.statusCode || 400, { error:error.message || 'Invalid content.' }); return true; }
   }
   jsonResponse(response, 405, { error:'Method Not Allowed' }); return true;
@@ -1961,26 +1961,26 @@ async function handleAdminSoftwareProducts(request,response){
   const token=serviceToken();
   if(request.method==='GET'){const result=await supabaseRequest(token,'rest/v1/software_products?select=id,title,description,version,price_paise,price_visible,currency,image_url,sort_order,is_published,created_at,updated_at&order=sort_order.asc,created_at.desc&limit=1000',{timeoutMs:12000});if(!result.ok){jsonResponse(response,502,{error:'Software listings could not be loaded.'});return true;}jsonResponse(response,200,{items:(await result.json()).map(item=>({...item,image_url:softwareCoverUrl(item)}))});return true;}
   if(request.method==='DELETE'){try{const body=await readJson(request,12000),id=String(body.id||'');if(!/^[0-9a-f-]{36}$/i.test(id)){jsonResponse(response,400,{error:'Invalid software listing reference.'});return true;}
-    const removed=await supabaseRequest(token,'rest/v1/software_products?id=eq.'+encodeURIComponent(id),{method:'DELETE',prefer:'return=representation',timeoutMs:12000});if(!removed.ok){const detail=await removed.text().catch(()=> '');const linked= /foreign key|constraint|referenced/i.test(detail);jsonResponse(response,linked?409:502,{error:linked?'This software has customer request history and cannot be permanently deleted. Use Hide to remove it from the public store while preserving customer records.':'Software listing could not be deleted. Please retry.'});return true;}const rows=await removed.json().catch(()=>[]);if(!rows?.length){jsonResponse(response,404,{error:'Software listing not found.'});return true;}jsonResponse(response,200,{deleted:true});return true;
+    const removed=await supabaseRequest(token,'rest/v1/software_products?id=eq.'+encodeURIComponent(id),{method:'DELETE',prefer:'return=representation',timeoutMs:12000});if(!removed.ok){const detail=await removed.text().catch(()=> '');const linked= /foreign key|constraint|referenced/i.test(detail);jsonResponse(response,linked?409:502,{error:linked?'This software has customer request history and cannot be permanently deleted. Use Hide to remove it from the public store while preserving customer records.':'Software listing could not be deleted. Please retry.'});return true;}const rows=await removed.json().catch(()=>[]);if(!rows?.length){jsonResponse(response,404,{error:'Software listing not found.'});return true;}const auditLogged=await writeCentralAdminAudit(admin,'delete','software_product',id,{});jsonResponse(response,200,{deleted:true,auditLogged});return true;
   }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Software listing could not be deleted.'});return true;}}
   if(request.method==='POST'||request.method==='PATCH'){try{const body=await readJson(request,12000),partial=request.method==='PATCH';let id='';if(partial){id=String(body.id||'');if(!/^[0-9a-f-]{36}$/i.test(id)){jsonResponse(response,400,{error:'Invalid software listing reference.'});return true;}}
     const payload=softwareProductPayload(body,admin.id,partial),fields='id,title,description,version,price_paise,price_visible,currency,image_url,sort_order,is_published,created_at,updated_at',endpoint=partial?'rest/v1/software_products?id=eq.'+encodeURIComponent(id)+'&select='+fields:'rest/v1/software_products?select='+fields;
     const result=await supabaseRequest(token,endpoint,{method:partial?'PATCH':'POST',prefer:'return=representation',body:payload,timeoutMs:12000});if(!result.ok){jsonResponse(response,502,{error:'Software listing could not be saved.'});return true;}
-    const rows=await result.json();if(partial&&!rows?.length){jsonResponse(response,404,{error:'Software listing not found.'});return true;}jsonResponse(response,partial?200:201,{item:rows?.[0]?{...rows[0],image_url:softwareCoverUrl(rows[0])}:null});return true;
+    const rows=await result.json();if(partial&&!rows?.length){jsonResponse(response,404,{error:'Software listing not found.'});return true;}const saved=rows?.[0]||null;const auditLogged=saved?await writeCentralAdminAudit(admin,partial?'update':'create','software_product',saved.id,{is_published:saved.is_published===true,fields:Object.keys(payload)}):false;jsonResponse(response,partial?200:201,{item:saved?{...saved,image_url:softwareCoverUrl(saved)}:null,auditLogged});return true;
   }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Invalid software listing.'});return true;}}
   jsonResponse(response,405,{error:'Method Not Allowed'});return true;
 }
 
 
 const CENTRAL_MODERATION_RESOURCES = {
-  forum_categories: { table:'forum_categories', fields:'id,slug,title,description,sort_order,is_active,created_at', order:'sort_order.asc' },
-  forum_topics: { table:'forum_topics', fields:'id,title,body,author_display_name,created_at,is_hidden,is_locked', order:'created_at.desc' },
-  forum_replies: { table:'forum_replies', fields:'id,topic_id,body,author_display_name,created_at,is_hidden', order:'created_at.desc' },
-  forum_chat_messages: { table:'forum_chat_messages', fields:'id,author_id,body,created_at,is_hidden,hidden_at', order:'created_at.desc' },
-  workshop_reviews: { table:'workshop_reviews', fields:'id,workshop_id,reviewer_id,rating,title,body,status,created_at,updated_at', order:'created_at.desc' },
-  workshops: { table:'workshops', fields:'id,name,description,services,address,city,state,pincode,opening_hours,status,is_verified,created_at,updated_at', order:'created_at.desc' },
-  forum_reports: { table:'forum_reports', fields:'id,reporter_id,topic_id,reply_id,reason,status,created_at,resolved_by,resolved_at', order:'created_at.desc' },
-  workshop_reports: { table:'workshop_reports', fields:'id,reporter_id,workshop_id,review_id,reason,status,admin_note,created_at,resolved_by,resolved_at', order:'created_at.desc' }
+  forum_categories: { table:'forum_categories', fields:'id,slug,title,description,sort_order,is_active,created_at', order:'sort_order.asc,id.asc' },
+  forum_topics: { table:'forum_topics', fields:'id,title,body,author_display_name,created_at,is_hidden,is_locked', order:'created_at.desc,id.asc' },
+  forum_replies: { table:'forum_replies', fields:'id,topic_id,body,author_display_name,created_at,is_hidden', order:'created_at.desc,id.asc' },
+  forum_chat_messages: { table:'forum_chat_messages', fields:'id,author_id,body,created_at,is_hidden,hidden_at', order:'created_at.desc,id.asc' },
+  workshop_reviews: { table:'workshop_reviews', fields:'id,workshop_id,reviewer_id,rating,title,body,status,created_at,updated_at', order:'created_at.desc,id.asc' },
+  workshops: { table:'workshops', fields:'id,name,description,services,address,city,state,pincode,opening_hours,status,is_verified,created_at,updated_at', order:'created_at.desc,id.asc' },
+  forum_reports: { table:'forum_reports', fields:'id,reporter_id,topic_id,reply_id,reason,status,created_at,resolved_by,resolved_at', order:'created_at.desc,id.asc' },
+  workshop_reports: { table:'workshop_reports', fields:'id,reporter_id,workshop_id,review_id,reason,status,admin_note,created_at,resolved_by,resolved_at', order:'created_at.desc,id.asc' }
 };
 const CENTRAL_MODERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -2003,29 +2003,63 @@ async function writeCentralAdminAudit(admin, action, targetType, targetId, detai
   }
 }
 
+async function handleAdminAuditEvent(request, response) {
+  if (request.method !== 'POST') { jsonResponse(response,405,{error:'Method Not Allowed'}); return true; }
+  const admin = await requireAdmin(request);
+  if (!admin) { jsonResponse(response,403,{error:'Administrator role is required.'}); return true; }
+  try {
+    const body = await readJson(request,4096);
+    const requestId = String(body.requestId || '');
+    const event = String(body.event || '');
+    const allowed = new Set(['customer_reply_status_saved','customer_request_archived','customer_request_restored','customer_request_deleted','forum_qa_published']);
+    if (!allowed.has(event)) { jsonResponse(response,400,{error:'Unsupported admin activity event.'}); return true; }
+    if (event !== 'forum_qa_published' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      jsonResponse(response,400,{error:'Invalid customer request reference.'}); return true;
+    }
+    const targetType = event === 'forum_qa_published' ? 'forum_content' : 'customer_request';
+    const targetId = event === 'forum_qa_published' ? null : requestId;
+    const auditLogged = await writeCentralAdminAudit(admin,event,targetType,targetId,event === 'forum_qa_published' ? {source:'admin_forum_qa'} : {request_id:requestId});
+    jsonResponse(response,auditLogged?200:503,{auditLogged,error:auditLogged?undefined:'The action was saved, but its activity log entry could not be recorded.'});
+    return true;
+  } catch(error) { jsonResponse(response,error.statusCode||400,{error:error.message||'Activity could not be recorded.'}); return true; }
+}
+
 async function handleAdminCentralModeration(request, response, url) {
   const admin = await requireCommunityModerator(request);
   if (!admin) { jsonResponse(response,403,{error:'Administrator or authorized moderator role is required.'}); return true; }
   if (!supabaseServiceRoleKey) { jsonResponse(response,503,{error:'Central moderation is not configured.'}); return true; }
-  const token = serviceToken();
+  const token = admin.token;
+  const auditToken = serviceToken();
   if (request.method === 'GET') {
     const type = String(url.searchParams.get('type') || 'all');
     const requestedLimit = Number(url.searchParams.get('limit') || 50);
+    const requestedPage = Number(url.searchParams.get('page') || 1);
+    const requestedAuditPage = Number(url.searchParams.get('auditPage') || 1);
     const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.floor(requestedLimit))) : 50;
+    const page = Number.isInteger(requestedPage) ? Math.min(10000, Math.max(1, requestedPage)) : 1;
+    const auditPage = Number.isInteger(requestedAuditPage) ? Math.min(10000, Math.max(1, requestedAuditPage)) : 1;
+    const offset = (page - 1) * limit;
+    const auditLimit = 50;
+    const auditOffset = (auditPage - 1) * auditLimit;
     const selected = type === 'all' ? Object.keys(CENTRAL_MODERATION_RESOURCES) : [type];
     if (selected.some(key => !CENTRAL_MODERATION_RESOURCES[key])) { jsonResponse(response,400,{error:'Unknown moderation content type.'}); return true; }
     const items = [];
+    const hasMoreByType = {};
     for (const key of selected) {
       const resource = CENTRAL_MODERATION_RESOURCES[key];
-      const result = await supabaseRequest(token,'rest/v1/'+resource.table+'?select='+resource.fields+'&order='+resource.order+'&limit='+limit,{timeoutMs:15000});
+      const result = await supabaseRequest(token,'rest/v1/'+resource.table+'?select='+resource.fields+'&order='+resource.order+'&limit='+(limit+1)+'&offset='+offset,{timeoutMs:15000});
       if (!result.ok) { jsonResponse(response,502,{error:'Could not load '+key.replaceAll('_',' ')+'.'}); return true; }
       const rows = await result.json();
-      for (const item of rows) items.push({ ...item, content_type:key });
+      hasMoreByType[key] = rows.length > limit;
+      for (const item of rows.slice(0,limit)) items.push({ ...item, content_type:key });
     }
     items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
-    const auditResult = await supabaseRequest(token,'rest/v1/community_admin_audit?select=id,actor_id,action,target_type,target_id,details,created_at&order=created_at.desc&limit=50',{timeoutMs:12000});
+    const auditResult = await supabaseRequest(auditToken,'rest/v1/community_admin_audit?select=id,actor_id,action,target_type,target_id,details,created_at&order=created_at.desc,id.asc&limit='+(auditLimit+1)+'&offset='+auditOffset,{timeoutMs:12000});
     if (!auditResult.ok) { jsonResponse(response,502,{error:'Admin activity log could not be loaded.'}); return true; }
-    jsonResponse(response,200,{items,audit:await auditResult.json(),limit});
+    const auditRows = await auditResult.json();
+    const auditHasMore = auditRows.length > auditLimit;
+    const audit = auditRows.slice(0,auditLimit);
+    jsonResponse(response,200,{items,audit,limit,page,hasMoreByType,auditPage,auditHasMore});
     return true;
   }
   if (request.method !== 'POST') { jsonResponse(response,405,{error:'Method Not Allowed'}); return true; }
@@ -2036,13 +2070,17 @@ async function handleAdminCentralModeration(request, response, url) {
     const id = String(body.id || '');
     const resource = CENTRAL_MODERATION_RESOURCES[type];
     if (!resource || !CENTRAL_MODERATION_ID.test(id)) { jsonResponse(response,400,{error:'Choose valid content and a valid item.'}); return true; }
-    const supported = ['hide','restore','delete','edit','resolve','dismiss','investigate','publish'];
+    const supported = ['hide','restore','delete','edit','resolve','dismiss','investigate','publish','reject','lock','unlock'];
     if (!supported.includes(action)) { jsonResponse(response,400,{error:'Unsupported moderation action.'}); return true; }
 
     const endpoint = 'rest/v1/'+resource.table+'?id=eq.'+encodeURIComponent(id);
     let method = 'PATCH', payload = {};
     if (action === 'delete') {
-      if (admin.user?.app_metadata?.role !== 'admin') { jsonResponse(response,403,{error:'Only an administrator can permanently delete content.'}); return true; }
+      const actorRole=String(admin.user?.app_metadata?.role||'');
+      const moderatorDeleteTypes=['forum_topics','forum_replies','forum_chat_messages'];
+      if (actorRole !== 'admin' && !(actorRole === 'moderator' && moderatorDeleteTypes.includes(type))) {
+        jsonResponse(response,403,{error:'This role cannot permanently delete this content type.'}); return true;
+      }
       if (type === 'workshops') { jsonResponse(response,409,{error:'Workshop records are retained to preserve reviews and reports. Suspend the listing to remove it from public view.'}); return true; }
       if (type === 'forum_categories') { jsonResponse(response,409,{error:'Forum categories are retained to protect existing discussions. Deactivate the category instead.'}); return true; }
       if (body.confirmPermanentDelete !== true) { jsonResponse(response,400,{error:'Permanent deletion requires explicit confirmation.'}); return true; }
@@ -2050,6 +2088,8 @@ async function handleAdminCentralModeration(request, response, url) {
     } else if (type === 'forum_topics' || type === 'forum_replies') {
       if (action === 'hide') payload = { is_hidden:true };
       else if (action === 'restore') payload = { is_hidden:false };
+      else if (type === 'forum_topics' && action === 'lock') payload = { is_locked:true };
+      else if (type === 'forum_topics' && action === 'unlock') payload = { is_locked:false };
       else if (action === 'edit') {
         if (type === 'forum_topics') {
           const title=cleanSiteText(body.title,160), text=cleanSiteText(body.body,12000);
@@ -2072,11 +2112,28 @@ async function handleAdminCentralModeration(request, response, url) {
     } else if (type === 'forum_chat_messages') {
       if (action === 'hide') payload={is_hidden:true,hidden_at:new Date().toISOString(),hidden_by:admin.id};
       else if (action === 'restore') payload={is_hidden:false,hidden_at:null,hidden_by:null};
-      else { jsonResponse(response,400,{error:'Chat messages can only be hidden, restored or permanently deleted.'}); return true; }
+      else if (action === 'edit') {
+        const text=cleanSiteText(body.body,1200);
+        if (!text) { jsonResponse(response,400,{error:'Chat message content cannot be empty.'}); return true; }
+        payload={body:text};
+      } else { jsonResponse(response,400,{error:'Chat messages can only be edited, hidden, restored or permanently deleted.'}); return true; }
     } else if (type === 'workshops') {
       if (action === 'hide') payload={status:'suspended',updated_at:new Date().toISOString()};
+      else if (action === 'reject') payload={status:'rejected',is_verified:false,updated_at:new Date().toISOString()};
       else if (action === 'restore' || action === 'publish') payload={status:'approved',updated_at:new Date().toISOString()};
-      else { jsonResponse(response,400,{error:'Workshop listings can only be suspended or restored here.'}); return true; }
+      else if (action === 'edit') {
+        const name=cleanSiteText(body.title,120), description=cleanSiteText(body.body,2000);
+        const serviceText=cleanSiteText(body.services,3000);
+        const services=serviceText?serviceText.split(/\r?\n/).map(value=>cleanSiteText(value,80)).filter(Boolean).slice(0,30):[];
+        const address=cleanSiteText(body.address,300), city=cleanSiteText(body.city,100);
+        const state=cleanSiteText(body.state,100), pincode=cleanSiteText(body.pincode,6);
+        const openingHours=cleanSiteText(body.opening_hours,500);
+        if (name.length<2 || description.length<10 || address.length<5 || city.length<2 || state.length<2) {
+          jsonResponse(response,400,{error:'Enter a valid workshop name, description, address, city and state.'}); return true;
+        }
+        if (!/^\d{6}$/.test(pincode)) { jsonResponse(response,400,{error:'Workshop postal code must contain exactly six digits.'}); return true; }
+        payload={name,description,services,address,city,state,pincode,opening_hours:openingHours,updated_at:new Date().toISOString()};
+      } else { jsonResponse(response,400,{error:'Workshop listings can be edited, suspended or restored here.'}); return true; }
     } else if (type === 'workshop_reviews') {
       if (action === 'hide') payload={status:'hidden'};
       else if (action === 'restore' || action === 'publish') payload={status:'published'};
@@ -2112,6 +2169,7 @@ async function handleAdminCentralModeration(request, response, url) {
 }
 
 
+
 async function handleAdminUsers(request,response){
   const admin=await requireAdmin(request);
   if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
@@ -2136,7 +2194,8 @@ async function handleAdminUsers(request,response){
       const invited=await supabaseRequest(token,'auth/v1/invite',{method:'POST',body:{email,data:{}} ,timeoutMs:20000});
       if(!invited.ok){const detail=await invited.json().catch(()=>({}));jsonResponse(response,invited.status===422?409:502,{error:detail.msg||detail.message||detail.error_description||'Invitation could not be sent. Check whether the account already exists.'});return true;}
       const user=await invited.json().catch(()=>({}));
-      jsonResponse(response,201,{invited:true,user:{id:user.id,email:user.email||email,created_at:user.created_at||null,banned_until:user.banned_until||null,role:'member'}});
+      const auditLogged=await writeCentralAdminAudit(admin,'invite','member',user.id||null,{member_id:user.id||null});
+      jsonResponse(response,201,{invited:true,auditLogged,user:{id:user.id,email:user.email||email,created_at:user.created_at||null,banned_until:user.banned_until||null,role:'member'}});
       return true;
     }
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){jsonResponse(response,400,{error:'Invalid member account ID.'});return true;}
@@ -2166,7 +2225,8 @@ async function handleAdminUsers(request,response){
       if(updated?.app_metadata?.role!=='admin'){
         jsonResponse(response,502,{error:'The role update could not be verified. Please refresh the member list before retrying.'});return true;
       }
-      jsonResponse(response,200,{updated:true,user:{id:updated.id||id,email:updated.email||targetEmail,role:'admin'}});return true;
+      const auditLogged=await writeCentralAdminAudit(admin,'grant_admin','member',id,{member_id:id,role:'admin'});
+      jsonResponse(response,200,{updated:true,auditLogged,user:{id:updated.id||id,email:updated.email||targetEmail,role:'admin'}});return true;
     }
     if(targetUser?.app_metadata?.role==='admin'){jsonResponse(response,403,{error:'Administrator accounts are protected from member-management actions.'});return true;}
     if(request.method==='PATCH'){
@@ -2175,17 +2235,81 @@ async function handleAdminUsers(request,response){
       const update=await supabaseRequest(token,'auth/v1/admin/users/'+encodeURIComponent(id),{method:'PUT',body:{ban_duration:action==='ban'?'876000h':'none'},timeoutMs:15000});
       if(!update.ok){jsonResponse(response,502,{error:'Member access could not be updated.'});return true;}
       const updated=await update.json().catch(()=>({}));
-      jsonResponse(response,200,{updated:true,user:{id:updated.id||id,email:updated.email||targetUser.email,banned_until:updated.banned_until||null}});
+      const auditLogged=await writeCentralAdminAudit(admin,action==='ban'?'suspend':'restore','member',id,{member_id:id});
+      jsonResponse(response,200,{updated:true,auditLogged,user:{id:updated.id||id,email:updated.email||targetUser.email,banned_until:updated.banned_until||null}});
       return true;
     }
     if(request.method==='DELETE'){
       const removed=await supabaseRequest(token,'auth/v1/admin/users/'+encodeURIComponent(id),{method:'DELETE',timeoutMs:15000});
       if(!removed.ok){jsonResponse(response,502,{error:'Member account could not be deleted. Related customer records may need to be retained.'});return true;}
-      jsonResponse(response,200,{deleted:true,id});
+      const auditLogged=await writeCentralAdminAudit(admin,'delete','member',id,{member_id:id});
+      jsonResponse(response,200,{deleted:true,auditLogged,id});
       return true;
     }
     jsonResponse(response,405,{error:'Method Not Allowed'});return true;
   }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Member action failed.'});return true;}
+}
+
+
+const SITE_PAGE_SLUGS = ['home','about','advertise','airbag-crash-clear','announcements','car-electrical-diagnostics','contact','dtc-search','ecu-family-identification-guide','ecu-fault-code-diagnosis','ecu-file-identification-original-backup','ecu-file-services','forum','guides','hyundai-i20-ecu-identification-diagnostics','international-ecu-file-support','membership','privacy','store','terms','vehicle-ecu-wiring-diagnostic-guide','workshops'];
+const SITE_PAGE_CONTENT_LIMITS = {meta_title:70,meta_description:180,hero_heading:160,hero_highlight:160,hero_intro:1000};
+function sanitizeSitePageContent(value){
+  const out={};
+  for(const [key,limit] of Object.entries(SITE_PAGE_CONTENT_LIMITS)){
+    if(typeof value?.[key]!=='string')continue;
+    const text=cleanSiteText(value[key],limit);
+    if(text)out[key]=text;
+  }
+  return out;
+}
+async function handlePublicSitePageContent(request,response,url){
+  if(request.method!=='GET'){jsonResponse(response,405,{error:'Method Not Allowed'});return true;}
+  const slug=String(url.searchParams.get('slug')||'');
+  if(!SITE_PAGE_SLUGS.includes(slug)){jsonResponse(response,400,{error:'Unknown website page.'});return true;}
+  if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Website page content is unavailable.'});return true;}
+  const result=await supabaseRequest(serviceToken(),'rest/v1/site_page_content?select=content&page_slug=eq.'+encodeURIComponent(slug)+'&limit=1',{timeoutMs:10000});
+  if(!result.ok){jsonResponse(response,503,{error:'Website page content is not configured yet.'});return true;}
+  const row=(await result.json())?.[0]||{};
+  jsonResponse(response,200,{content:sanitizeSitePageContent(row.content||{})});
+  return true;
+}
+async function handleAdminSitePageContent(request,response){
+  const admin=await requireAdmin(request);
+  if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
+  if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Website page content management is unavailable.'});return true;}
+  const token=serviceToken();
+  if(request.method==='GET'){
+    const result=await supabaseRequest(token,'rest/v1/site_page_content?select=page_slug,content,updated_at&order=page_slug.asc',{timeoutMs:12000});
+    if(!result.ok){jsonResponse(response,503,{error:'Website page content is not configured yet. Apply the page content migration first.'});return true;}
+    jsonResponse(response,200,{pages:(await result.json()).map(row=>({page_slug:row.page_slug,content:sanitizeSitePageContent(row.content||{}),updated_at:row.updated_at||null}))});
+    return true;
+  }
+  if(request.method==='PATCH'){
+    try{
+      const body=await readJson(request,10000);
+      const slug=String(body.page_slug||'');
+      if(!SITE_PAGE_SLUGS.includes(slug)){jsonResponse(response,400,{error:'Choose a supported website page.'});return true;}
+      if(!body.content||typeof body.content!=='object'||Array.isArray(body.content)){jsonResponse(response,400,{error:'Enter valid page text fields.'});return true;}
+      const submitted=sanitizeSitePageContent(body.content);
+      const existing=await supabaseRequest(token,'rest/v1/site_page_content?select=content&page_slug=eq.'+encodeURIComponent(slug)+'&limit=1',{timeoutMs:10000});
+      if(!existing.ok){jsonResponse(response,503,{error:'Website page content is not configured yet. Apply the page content migration first.'});return true;}
+      const current=(await existing.json())?.[0]?.content||{};
+      const merged={...sanitizeSitePageContent(current)};
+      for(const key of Object.keys(SITE_PAGE_CONTENT_LIMITS)){
+        if(typeof body.content[key]==='string'&&!String(body.content[key]).trim())delete merged[key];
+        else if(Object.prototype.hasOwnProperty.call(submitted,key))merged[key]=submitted[key];
+      }
+      const saved=await supabaseRequest(token,'rest/v1/site_page_content?on_conflict=page_slug&select=page_slug,content,updated_at',{
+        method:'POST',prefer:'resolution=merge-duplicates,return=representation',
+        body:{page_slug:slug,content:merged,updated_at:new Date().toISOString(),updated_by:admin.id},timeoutMs:12000
+      });
+      if(!saved.ok){jsonResponse(response,502,{error:'Website page text could not be saved.'});return true;}
+      const auditLogged=await writeCentralAdminAudit(admin,'update','site_page',null,{page_slug:slug,fields:Object.keys(submitted)});
+      jsonResponse(response,200,{saved:true,auditLogged,page:(await saved.json())?.[0]||{page_slug:slug,content:merged}});
+      return true;
+    }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Website page text could not be saved.'});return true;}
+  }
+  jsonResponse(response,405,{error:'Method Not Allowed'});return true;
 }
 
 let dtcReferenceCache = null;
@@ -2341,8 +2465,11 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/site-content') return handlePublicSiteContent(request, response);
   if (url.pathname === '/api/software-products') return handlePublicSoftwareProducts(request, response);
   if (url.pathname === '/api/admin/software-products') return handleAdminSoftwareProducts(request, response);
+  if (url.pathname === '/api/site-page-content') return handlePublicSitePageContent(request, response, url);
+  if (url.pathname === '/api/admin/site-page-content') return handleAdminSitePageContent(request, response);
   if (url.pathname === '/api/admin/users') return handleAdminUsers(request, response);
   if (url.pathname === '/api/admin/moderation') return handleAdminCentralModeration(request, response, url);
+  if (url.pathname === '/api/admin/audit-event') return handleAdminAuditEvent(request, response);
   if (url.pathname === '/api/admin/advertising/quotes') return handleAdminAdvertisingQuotes(request, response);
   if (url.pathname === '/api/advertising/quote') return handlePublicAdvertisingQuote(request, response);
   if (url.pathname === '/api/advertising/payment/create-order') return handleCreateAdvertisingPayment(request, response);

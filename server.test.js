@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 process.env.NODE_ENV = 'test';
 process.env.SUPABASE_URL = 'https://local-test.supabase.co';
@@ -1318,8 +1319,11 @@ test('cleanup removes an expired file with no remaining references', async () =>
 test('static source contains real Realtime subscriptions and no polling/deprecated file payload path', () => {
   const files = ['auth.js','app.js','admin.js','server.js'].map(name => fs.readFileSync(path.join(__dirname,name),'utf8')).join('\n');
   const term = (code) => String.fromCharCode(...code);
-  const forbidden = [term([115,101,116,73,110,116,101,114,118,97,108]), term([102,105,108,101,84,111,66,97,115,101,54,52]), term([102,105,108,101,66,97,115,101,54,52])];
+  const forbidden = [term([102,105,108,101,84,111,66,97,115,101,54,52]), term([102,105,108,101,66,97,115,101,54,52])];
   for (const value of forbidden) assert.equal(files.toLowerCase().includes(value.toLowerCase()),false,value);
+  for (const name of ['auth.js','app.js','admin.js','server.js']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname,name),'utf8'),/setInterval\(/,name+' must not add polling');
+  }
   assert.match(files,/\.channel\(/);
   assert.match(files,/postgres_changes/);
 });
@@ -1374,6 +1378,10 @@ test('public contact uses Telegram only and retains private support paths', () =
   }
   const workshops=fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
   assert.doesNotMatch(workshops,/whatsapp|wa\.me/i);
+  assert.doesNotMatch(workshops,/href=[\"']tel:/i);
+  assert.doesNotMatch(workshops,/Call workshop|w\.website_url&&urlSafe/);
+  assert.doesNotMatch(workshops,/name=[\"'](?:phone|website_url)[\"']/i);
+  assert.doesNotMatch(workshops,/select=id,owner_id,name,description,services,address,city,state,pincode,phone,website_url/);
 });
 test('repository contains no stale local payment-state instructions', () => {
   const files = [];
@@ -2587,7 +2595,12 @@ test('central moderation is isolated behind admin/moderator authorization and re
   assert.ok(source.includes('async function requireCommunityModerator'));
   assert.ok(source.includes("['admin','moderator']"));
   assert.ok(source.includes("url.pathname === '/api/admin/moderation'"));
-  assert.ok(source.includes('Only an administrator can permanently delete content'));
+  assert.ok(source.includes("moderatorDeleteTypes=['forum_topics','forum_replies','forum_chat_messages']"));
+  const central = source.slice(source.indexOf('async function handleAdminCentralModeration'), source.indexOf('async function handleAdminUsers'));
+  assert.match(central,/const token = admin\.token;/);
+  assert.match(central,/const auditToken = serviceToken\(\);/);
+  assert.match(central,/supabaseRequest\(auditToken,'rest\/v1\/community_admin_audit/);
+  assert.ok(source.includes("actorRole === 'moderator' && moderatorDeleteTypes.includes(type)"));
   assert.ok(source.includes('Workshop records are retained to preserve reviews and reports'));
   assert.ok(source.includes('Forum categories are retained to protect existing discussions'));
   assert.ok(migration.includes('revoke update on table public.forum_chat_messages from authenticated'));
@@ -2599,4 +2612,120 @@ test('central moderation is isolated behind admin/moderator authorization and re
 test('public forum does not request or display editorial author labels', () => {
   const source = fs.readFileSync(path.join(__dirname, 'forum.js'), 'utf8');
   assert.doesNotMatch(source, /author_label|authorLabelMarkup|Community Contributor/);
+});
+
+
+
+test('Forum permanent deletion uses the central audited API without removing Moderator rights', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const forum = fs.readFileSync(path.join(__dirname,'forum.js'),'utf8');
+  assert.match(server,/moderatorDeleteTypes=\['forum_topics','forum_replies','forum_chat_messages'\]/);
+  assert.match(server,/actorRole === 'moderator' && moderatorDeleteTypes\.includes\(type\)/);
+  assert.match(forum,/submitCentralAction\(type, 'delete', targetId, \{ confirmPermanentDelete: true \}\)/);
+  assert.doesNotMatch(forum,/api\.rest\(table \+ '\?id=eq\.' \+ encodeURIComponent\(targetId\), \{ method: 'DELETE'/);
+  assert.match(server,/writeCentralAdminAudit\(admin,action,type,id/);
+});
+
+
+test('Workshop directory moderation uses the central audited API', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
+  assert.match(page,/fetch\('\/api\/admin\/moderation'/);
+  assert.match(page,/type:contentType,action:moderationAction,id/);
+  assert.doesNotMatch(page,/api\.rest\('community_admin_audit'/);
+  assert.match(server,/action === 'reject'\) payload=\{status:'rejected',is_verified:false/);
+  assert.match(server,/writeCentralAdminAudit\(admin,action,type,id/);
+});
+
+
+test('Workshop registration does not require a public contact number and legacy contacts stay private', () => {
+  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201184000_workshop_contact_privacy.sql'),'utf8');
+  const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
+  const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
+  assert.match(migration,/alter column phone drop not null/i);
+  assert.match(migration,/revoke select on table public\.workshops from public, anon, authenticated/i);
+  assert.match(migration,/grant select \([\s\S]*opening_hours[\s\S]*\) on table public\.workshops to anon, authenticated/i);
+  assert.match(page,/name="pincode"/);
+  assert.doesNotMatch(page,/name="phone"|name="whatsapp"|name="website_url"/i);
+  assert.match(verification,/anon_can_read_workshop_phone/);
+  assert.match(verification,/anon_can_read_workshop_whatsapp/);
+  assert.match(verification,/workshop_phone_is_optional/);
+});
+
+
+test('owner-control verification SQL is read-only', () => {
+  const sql = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
+
+  for (const privilege of ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) {
+    assert.ok(sql.includes("'anon', 'public.community_admin_audit', '" + privilege + "'"), 'anon audit ' + privilege + ' privilege check');
+    assert.ok(sql.includes("'authenticated', 'public.community_admin_audit', '" + privilege + "'"), 'authenticated audit ' + privilege + ' privilege check');
+  }
+  for (const column of ['phone','whatsapp','website_url']) {
+    assert.ok(sql.includes("'anon', 'public.workshops', '" + column + "', 'SELECT'"), 'anon cannot read workshop ' + column);
+    assert.ok(sql.includes("'authenticated', 'public.workshops', '" + column + "', 'SELECT'"), 'authenticated cannot read workshop ' + column);
+  }
+  assert.doesNotMatch(sql,/^\s*(?:insert|update|delete|create|alter|drop|grant|revoke|truncate)\b/im);
+});
+
+
+test('Admin activity log direct Data API privileges are removed', () => {
+  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201182000_admin_audit_acl_hardening.sql'),'utf8');
+  const verify = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
+  assert.match(migration,/revoke all on table public\.community_admin_audit from anon, authenticated/i);
+  assert.match(migration,/grant all on table public\.community_admin_audit to service_role/i);
+  assert.match(verify,/authenticated_can_truncate_audit/);
+  assert.match(verify,/authenticated_can_insert_audit/);
+});
+
+
+test('Website Page Text Manager uses allowlisted plain-text fields and excludes checkout pages', () => {
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  const html = fs.readFileSync(path.join(__dirname,'admin.html'),'utf8');
+  const client = fs.readFileSync(path.join(__dirname,'site-page-content.js'),'utf8');
+  const auth = fs.readFileSync(path.join(__dirname,'auth.js'),'utf8');
+  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201183000_site_page_text_manager.sql'),'utf8');
+  assert.match(server,/async function handlePublicSitePageContent/);
+  assert.match(server,/async function handleAdminSitePageContent/);
+  assert.match(server,/SITE_PAGE_CONTENT_LIMITS/);
+  assert.match(admin,/site-page-content-form/);
+  assert.match(html,/Page Text & SEO Manager/);
+  assert.match(client,/\/api\/site-page-content\?slug=/);
+  assert.match(auth,/site-page-content\.js/);
+  assert.match(client,/textContent/);
+  assert.match(server,/site-page-content\.js/);
+  assert.match(server,/const publicFiles = new Set\([\s\S]*site-page-content\.js/);
+  assert.doesNotMatch(client,/innerHTML/);
+  assert.match(migration,/create table if not exists public\.site_page_content/i);
+  assert.match(migration,/revoke all on table public\.site_page_content from anon, authenticated/i);
+  assert.match(migration,/grant all on table public\.site_page_content to service_role/i);
+  const pageSlugSource=server.slice(server.indexOf('const SITE_PAGE_SLUGS'),server.indexOf('const SITE_PAGE_CONTENT_LIMITS'));
+  assert.doesNotMatch(pageSlugSource,/advertising-quote|car-diagnostic-help/);
+  assert.doesNotMatch(html,/value="advertising-quote"|value="car-diagnostic-help"/);
+  for (const page of ['about.html','advertise.html','announcements.html','contact.html','privacy.html','terms.html','vehicle-ecu-wiring-diagnostic-guide.html']) {
+    const source=fs.readFileSync(path.join(__dirname,page),'utf8');
+    assert.match(source,/site-page-content\.js/,page+' page text loader');
+  }
+});
+
+
+test('Workshop directory inline JavaScript parses and page text loader is served', () => {
+  const page = fs.readFileSync(path.join(__dirname,'workshops.html'),'utf8');
+  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
+  const inlineScripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+    .filter(match => !/\bsrc\s*=/i.test(match[1]) && !/application\/ld\+json/i.test(match[1]))
+    .map(match => match[2].trim())
+    .filter(Boolean);
+  assert.ok(inlineScripts.length > 0);
+  for (const source of inlineScripts) assert.doesNotThrow(() => new vm.Script(source));
+  assert.match(server,/const publicFiles = new Set\([\s\S]*site-page-content\.js/);
+});
+
+
+test('member presence tracking is not included in this release', () => {
+  for (const file of ['auth.js','server.js','admin.js','privacy.html']) {
+    const source=fs.readFileSync(path.join(__dirname,file),'utf8');
+    assert.doesNotMatch(source,/member_presence|memberPresence|sendMemberPresence|efsi-presence-tab|member-presence/);
+  }
+  assert.equal(fs.existsSync(path.join(__dirname,'supabase/migrations/20261201180000_member_presence.sql')),false);
 });

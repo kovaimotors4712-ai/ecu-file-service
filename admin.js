@@ -474,6 +474,14 @@
 
   const siteContentForm = document.querySelector('#site-content-form');
   const siteContentMessage = document.querySelector('#site-content-message');
+  async function recordAdminAuditEvent(event, requestId) {
+    try {
+      await adminApi('/api/admin/audit-event', { method:'POST', body:JSON.stringify({event,requestId}) });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
   async function adminApi(path, options = {}) {
     const token = await backend.getAccessToken();
     const response = await fetch(path, { ...options, headers: { ...(options.body ? {'Content-Type':'application/json'} : {}), Authorization:'Bearer '+token, ...(options.headers||{}) } });
@@ -504,6 +512,52 @@
     finally{button.disabled=false;}
   });
 
+
+  const sitePageContentForm=document.querySelector('#site-page-content-form');
+  const sitePageSelect=document.querySelector('#site-page-select');
+  const sitePageContentMessage=document.querySelector('#site-page-content-message');
+  const sitePageFields={
+    meta_title:document.querySelector('#site-page-meta-title'),
+    meta_description:document.querySelector('#site-page-meta-description'),
+    hero_heading:document.querySelector('#site-page-hero-heading'),
+    hero_highlight:document.querySelector('#site-page-hero-highlight'),
+    hero_intro:document.querySelector('#site-page-hero-intro')
+  };
+  let sitePageContentCache={};
+  function renderSitePageContent(){
+    if(!sitePageSelect)return;
+    const content=sitePageContentCache[sitePageSelect.value]||{};
+    Object.entries(sitePageFields).forEach(([key,field])=>{if(field)field.value=content[key]||'';});
+    if(sitePageContentMessage){sitePageContentMessage.classList.remove('admin-error');sitePageContentMessage.textContent='Editing '+sitePageSelect.options[sitePageSelect.selectedIndex].text+'. Blank fields keep the built-in page text.';}
+  }
+  async function loadSitePageContent(){
+    if(!sitePageContentForm)return;
+    try{
+      const result=await adminApi('/api/admin/site-page-content');
+      sitePageContentCache={};
+      (Array.isArray(result.pages)?result.pages:[]).forEach(page=>{sitePageContentCache[page.page_slug]=page.content||{};});
+      renderSitePageContent();
+    }catch(error){
+      if(sitePageContentMessage){sitePageContentMessage.textContent=error.message+' Apply the site page text migration before using this manager.';sitePageContentMessage.classList.add('admin-error');}
+    }
+  }
+  sitePageSelect?.addEventListener('change',renderSitePageContent);
+  sitePageContentForm?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=sitePageContentForm.querySelector('button[type="submit"]');
+    const content={};
+    Object.entries(sitePageFields).forEach(([key,field])=>{content[key]=field?field.value.trim():'';});
+    button.disabled=true;
+    sitePageContentMessage?.classList.remove('admin-error');
+    try{
+      const result=await adminApi('/api/admin/site-page-content',{method:'PATCH',body:JSON.stringify({page_slug:sitePageSelect.value,content})});
+      sitePageContentCache[sitePageSelect.value]=result.page?.content||{};
+      renderSitePageContent();
+      if(sitePageContentMessage)sitePageContentMessage.textContent='Page text saved. Refresh the public page to see the changes.'+(result.auditLogged===false?' Activity log entry could not be recorded.':'');
+    }catch(error){
+      if(sitePageContentMessage){sitePageContentMessage.textContent=error.message;sitePageContentMessage.classList.add('admin-error');}
+    }finally{button.disabled=false;}
+  });
   async function loadSiteContent() {
     const list = document.querySelector('#site-content-list');
     try {
@@ -832,7 +886,7 @@
         const statusSelect=document.createElement('select');statusSelect.className='admin-request-status';['open','in_review','waiting_for_customer','resolved','closed'].forEach(function(value){const option=document.createElement('option');option.value=value;option.textContent=value.replace(/_/g,' ');statusSelect.append(option);});statusSelect.value=row.status||'open';
         if(isSoftware){statusSelect.setAttribute('aria-label','Request status (synced from software order status)');statusSelect.disabled=true;statusSelect.title='Automatically follows the software order workflow below.';}
         const save=document.createElement('button');save.type='button';save.className='button button-dark';save.textContent='Save reply & status';
-        const archive=document.createElement('button');archive.type='button';archive.className='button button-ghost';archive.textContent=row.admin_archived_at?'Restore request':'Archive request';archive.addEventListener('click',async function(){archive.disabled=true;const wasArchived=Boolean(row.admin_archived_at);try{await backend.rest('rpc/efsi_admin_archive_customer_request',{method:'POST',body:{p_request_id:row.id,p_archived:!wasArchived}});await loadAdminCustomerRequests();status.textContent=wasArchived?'Request restored to active list.':'Request archived. Customer replies and audit history are retained.';}catch(error){status.textContent='Archive update failed: '+(error.message||'Please retry.');status.classList.add('admin-error');archive.disabled=false;}});
+        const archive=document.createElement('button');archive.type='button';archive.className='button button-ghost';archive.textContent=row.admin_archived_at?'Restore request':'Archive request';archive.addEventListener('click',async function(){archive.disabled=true;const wasArchived=Boolean(row.admin_archived_at);try{await backend.rest('rpc/efsi_admin_archive_customer_request',{method:'POST',body:{p_request_id:row.id,p_archived:!wasArchived}});const auditOk=await recordAdminAuditEvent(wasArchived?'customer_request_restored':'customer_request_archived',row.id);await loadAdminCustomerRequests();status.textContent=wasArchived?'Request restored to active list.':'Request archived. Customer replies and audit history are retained.';if(!auditOk){status.textContent+=' Activity log entry could not be recorded.';status.classList.add('admin-error');}}catch(error){status.textContent='Archive update failed: '+(error.message||'Please retry.');status.classList.add('admin-error');archive.disabled=false;}});
         const canPermanentlyDelete = !['awaiting_payment','paid','delivered'].includes(String(row.software_status||'').toLowerCase())
           && !row.software_payment_link_id && !row.software_payment_link
           && !row.software_delivery_path && !row.software_delivery_url && !row.software_delivery_name;
@@ -849,7 +903,8 @@
           removeRequest.disabled=true;status.classList.remove('admin-error');status.textContent='Deleting customer request…';
           try{
             await backend.rest('rpc/efsi_admin_delete_customer_request',{method:'POST',body:{p_request_id:row.id}});
-            await loadAdminCustomerRequests();status.textContent='Customer request permanently deleted.';
+            const auditOk=await recordAdminAuditEvent('customer_request_deleted',row.id);
+            await loadAdminCustomerRequests();status.textContent=auditOk?'Customer request permanently deleted.':'Customer request deleted, but the activity log entry could not be recorded.';if(!auditOk)status.classList.add('admin-error');
           }catch(error){
             const detail=String(error.message||'');
             status.textContent=/PGRST202|function .*efsi_admin_delete_customer_request.*not found|Could not find the function/i.test(detail)
@@ -858,7 +913,7 @@
             status.classList.add('admin-error');removeRequest.disabled=false;
           }
         });
-        save.addEventListener('click',async function(){save.disabled=true;status.textContent='Saving private reply…';status.classList.remove('admin-error');try{const patch={admin_reply:reply.value.trim(),status:statusSelect.value,updated_at:new Date().toISOString()};if(isSoftware){const priceText=String(quotePrice.value||'').trim();if(priceText&&!/^\d+(?:\.\d{1,2})?$/.test(priceText))throw new Error('Enter a valid quote price.');const toPaise=priceText?Math.round(Number(priceText)*100):null;for(const [label,value] of [['Payment link',paymentLink.value],['Delivery link',deliveryLink.value]])if(value){const url=new URL(value);if(url.protocol!=='https:')throw new Error(label+' must use HTTPS.');}if(softwareStatus.value==='paid'&&!['paid','delivered'].includes(String(row.software_status||'').toLowerCase()))throw new Error('Use Verify Razorpay payment to confirm the actual payment before marking this request Paid.');patch.software_status=softwareStatus.value;patch.quoted_price_paise=toPaise;patch.software_payment_link=paymentLink.value.trim()||null;patch.software_delivery_url=deliveryLink.value.trim()||null;if(['quoted','awaiting_payment','paid','delivered'].includes(softwareStatus.value)&&!(toPaise>0))throw new Error('Enter the confirmed software price before this status.');if(['awaiting_payment','paid','delivered'].includes(softwareStatus.value)&&!patch.software_payment_link)throw new Error('Add the payment link before this status.');if(softwareStatus.value==='delivered'&&!row.software_delivery_path)throw new Error('Upload a private software file before marking Delivered.');if(softwareStatus.value==='delivered'&&row.software_status!=='paid'&&row.software_status!=='delivered')throw new Error('Mark the request Paid only after verifying payment, then upload the private file.');patch.status=softwareStatus.value==='awaiting_payment'?'waiting_for_customer':softwareStatus.value==='delivered'?'resolved':softwareStatus.value==='cancelled'?'closed':softwareStatus.value==='requested'?'open':'in_review';}await backend.rest('forum_customer_requests?id=eq.'+encodeURIComponent(row.id),{method:'PATCH',body:patch,prefer:'return=minimal'});status.textContent='Private reply saved.';await loadAdminCustomerRequests();}catch(error){status.textContent=error.message||'Could not save the reply.';status.classList.add('admin-error');}finally{save.disabled=false;}});
+        save.addEventListener('click',async function(){save.disabled=true;status.textContent='Saving private reply…';status.classList.remove('admin-error');try{const patch={admin_reply:reply.value.trim(),status:statusSelect.value,updated_at:new Date().toISOString()};if(isSoftware){const priceText=String(quotePrice.value||'').trim();if(priceText&&!/^\d+(?:\.\d{1,2})?$/.test(priceText))throw new Error('Enter a valid quote price.');const toPaise=priceText?Math.round(Number(priceText)*100):null;for(const [label,value] of [['Payment link',paymentLink.value],['Delivery link',deliveryLink.value]])if(value){const url=new URL(value);if(url.protocol!=='https:')throw new Error(label+' must use HTTPS.');}if(softwareStatus.value==='paid'&&!['paid','delivered'].includes(String(row.software_status||'').toLowerCase()))throw new Error('Use Verify Razorpay payment to confirm the actual payment before marking this request Paid.');patch.software_status=softwareStatus.value;patch.quoted_price_paise=toPaise;patch.software_payment_link=paymentLink.value.trim()||null;patch.software_delivery_url=deliveryLink.value.trim()||null;if(['quoted','awaiting_payment','paid','delivered'].includes(softwareStatus.value)&&!(toPaise>0))throw new Error('Enter the confirmed software price before this status.');if(['awaiting_payment','paid','delivered'].includes(softwareStatus.value)&&!patch.software_payment_link)throw new Error('Add the payment link before this status.');if(softwareStatus.value==='delivered'&&!row.software_delivery_path)throw new Error('Upload a private software file before marking Delivered.');if(softwareStatus.value==='delivered'&&row.software_status!=='paid'&&row.software_status!=='delivered')throw new Error('Mark the request Paid only after verifying payment, then upload the private file.');patch.status=softwareStatus.value==='awaiting_payment'?'waiting_for_customer':softwareStatus.value==='delivered'?'resolved':softwareStatus.value==='cancelled'?'closed':softwareStatus.value==='requested'?'open':'in_review';}await backend.rest('forum_customer_requests?id=eq.'+encodeURIComponent(row.id),{method:'PATCH',body:patch,prefer:'return=minimal'});const auditOk=isSoftware?true:await recordAdminAuditEvent('customer_reply_status_saved',row.id);await loadAdminCustomerRequests();status.textContent='Private reply saved.';if(!auditOk){status.textContent+=' Activity log entry could not be recorded.';status.classList.add('admin-error');}}catch(error){status.textContent=error.message||'Could not save the reply.';status.classList.add('admin-error');}finally{save.disabled=false;}});
         if(isSoftware){const workflow=document.createElement('div');workflow.className='admin-software-request-fields';workflow.style.cssText='display:grid;gap:10px;padding:12px;border:1px solid #dce4d8;background:#f6f8f2;margin:10px 0';const label=document.createElement('label');label.textContent='Software order status';label.append(softwareStatus);workflow.append(label,...softwareFields);card.append(workflow);}if(isSoftware){card.append(type,heading,meta,body,reply,save,archive,deleteRestriction,removeRequest);}else{card.append(type,heading,meta,body,reply,statusSelect,save,archive,deleteRestriction,removeRequest);}list.append(card);
       });
       updateAdminFolderBadges();
@@ -871,7 +926,7 @@
   const memberSearch=document.querySelector('#member-search');
   const inviteForm=document.querySelector('#member-invite-form');
   let memberUsers=[];
-  function memberStatus(user){return user.banned_until&&new Date(user.banned_until).getTime()>Date.now()?'Suspended':'Active';}
+  function memberStatus(user){return user.banned_until&&new Date(user.banned_until).getTime()>Date.now()?'Suspended':'Account enabled';}
   async function memberRequest(method,body,page){
     const token=await backend.getAccessToken();
     const endpoint='/api/admin/users'+(method==='GET'?'?page='+encodeURIComponent(page||1):'');
@@ -923,7 +978,7 @@
       do{const result=await memberRequest('GET',undefined,page);batch=Array.isArray(result.users)?result.users:[];allUsers.push(...batch);page++;}while(batch.length===100&&page<=1000);
       memberUsers=allUsers;memberPage=1;memberHasNextPage=memberUsers.length>memberPageSize;
       renderMembers();
-      memberMessage.textContent='Loaded '+memberUsers.length+' total accounts. Last sign-in times are shown in local time.';
+      memberMessage.textContent='Loaded '+memberUsers.length+' total accounts. Account enabled means the account is not suspended.';
     }catch(error){
       memberList.textContent='Member accounts could not be loaded.';
       memberMessage.textContent=error.message;memberMessage.classList.add('admin-error');
@@ -954,35 +1009,64 @@
   const moderationFilter = document.querySelector('#central-moderation-filter');
   const auditList = document.querySelector('#central-admin-audit-list');
   const moderationSearch = document.querySelector('#central-moderation-search');
+  const moderationPrev = document.querySelector('#central-moderation-prev');
+  const moderationNext = document.querySelector('#central-moderation-next');
+  const moderationPageLabel = document.querySelector('#central-moderation-page-label');
+  const auditPrev = document.querySelector('#central-audit-prev');
+  const auditNext = document.querySelector('#central-audit-next');
+  const auditPageLabel = document.querySelector('#central-audit-page-label');
   let centralModerationItems = [];
+  let centralModerationPage = 1;
+  let centralAuditPage = 1;
+  let centralModerationHasMore = false;
+  let centralAuditHasMore = false;
 
   async function centralModerationRequest(method='GET', body=null) {
     const session=backend.getSession();
     const token=session?.access_token;
     if(!token)throw new Error('Admin sign-in expired. Please sign in again.');
-    const url='/api/admin/moderation'+(method==='GET'?'?type='+encodeURIComponent(moderationFilter?.value||'all')+'&limit=60':'');
+    const selectedType=moderationFilter?.value||'all';
+    const requestType=method==='GET'&&['forum_reports','workshop_reports'].includes(selectedType)?'all':selectedType;
+    const url='/api/admin/moderation'+(method==='GET'?'?type='+encodeURIComponent(requestType)+'&limit=50&page='+centralModerationPage+'&auditPage='+centralAuditPage:'');
     const response=await fetch(url,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     const result=await parseJson(response);
     if(!response.ok)throw new Error(result.error||'Moderation request failed.');
     return result;
   }
-  function moderationPreview(item) {
-    return [item.title,item.name,item.body,item.description,item.reason,item.admin_note,item.city,item.state].filter(Boolean).join(' — ').slice(0,520);
+  function moderationRelatedContext(item, items) {
+    if(item.content_type==='forum_reports') {
+      const reply=items.find(row=>row.content_type==='forum_replies'&&row.id===item.reply_id);
+      const topic=items.find(row=>row.content_type==='forum_topics'&&row.id===(item.topic_id||reply?.topic_id));
+      return [topic?.title,reply?.body||(!item.reply_id?topic?.body:'')].filter(Boolean).join(' — ');
+    }
+    if(item.content_type==='workshop_reports') {
+      const review=items.find(row=>row.content_type==='workshop_reviews'&&row.id===item.review_id);
+      const workshop=items.find(row=>row.content_type==='workshops'&&row.id===(item.workshop_id||review?.workshop_id));
+      return [workshop?.name,review?.title,review?.body||(!item.review_id?workshop?.description:'')].filter(Boolean).join(' — ');
+    }
+    return '';
+  }
+  function moderationPreview(item, items) {
+    const base=[item.title,item.name,item.body,item.description,item.reason,item.admin_note,item.city,item.state].filter(Boolean).join(' — ');
+    const context=moderationRelatedContext(item,items);
+    return [base,context&&context!==base?'Reported content: '+context:''].filter(Boolean).join(' | ').slice(0,900);
   }
   function moderationStatus(item) {
     if(item.is_hidden===true)return 'Hidden';
+    if(item.content_type==='forum_topics'&&item.is_locked===true)return 'Locked';
     if(item.content_type==='forum_categories')return item.is_active===false?'Inactive':'Active';
     return String(item.status||'Visible').replaceAll('_',' ');
   }
   function renderCentralModeration(items) {
     if(!moderationList)return;
     const query=(moderationSearch?.value||'').trim().toLowerCase();
-    const filtered=items.filter(item=>!query||[item.title,item.name,item.body,item.description,item.reason,item.admin_note,item.author_display_name,item.city,item.state,item.id].some(value=>String(value||'').toLowerCase().includes(query)));
+    const selectedType=moderationFilter?.value||'all';
+    const filtered=items.filter(item=>(selectedType==='all'||item.content_type===selectedType)&&(!query||[item.title,item.name,item.body,item.description,item.reason,item.admin_note,item.author_display_name,item.city,item.state,item.id,item.reporter_id,moderationRelatedContext(item,items)].some(value=>String(value||'').toLowerCase().includes(query))));
     if(!filtered.length){moderationList.textContent='No matching moderation records found.';return;}
     moderationList.innerHTML=filtered.map(item=>{
       const type=escape(item.content_type||'');
       const id=escape(item.id||'');
-      const preview=escape(moderationPreview(item));
+      const preview=escape(moderationPreview(item,items));
       const label=escape((item.content_type||'').replaceAll('_',' '));
       const status=escape(moderationStatus(item));
       const date=item.created_at?new Date(item.created_at).toLocaleString():'';
@@ -990,14 +1074,16 @@
       const hidden=item.is_hidden===true||item.status==='hidden'||(type==='forum_categories'&&item.is_active===false)||(type==='workshops'&&['suspended','rejected'].includes(item.status));
       const isResolved=['resolved','dismissed'].includes(item.status);
       const canHide=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews','workshops'].includes(type);
-      const canEdit=['forum_categories','forum_topics','forum_replies','workshop_reviews'].includes(type);
+      const canEdit=['forum_categories','forum_topics','forum_replies','forum_chat_messages','workshop_reviews','workshops'].includes(type);
+      const lockAction=type==='forum_topics'?'<button type="button" class="button button-ghost" data-central-action="'+(item.is_locked?'unlock':'lock')+'" data-central-type="'+type+'" data-central-id="'+id+'">'+(item.is_locked?'Unlock topic':'Lock topic')+'</button>':'';
       const reportActions=isReport&&!isResolved?((type==='workshop_reports'?'<button type="button" class="button button-ghost" data-central-action="investigate" data-central-type="'+type+'" data-central-id="'+id+'">Investigate</button>':'')+'<button type="button" class="button button-ghost" data-central-action="resolve" data-central-type="'+type+'" data-central-id="'+id+'">Resolve</button><button type="button" class="button button-ghost" data-central-action="dismiss" data-central-type="'+type+'" data-central-id="'+id+'">Dismiss</button>'):'';
       const visibilityAction=type==='workshop_reviews'?(item.status==='pending'?'publish':hidden?'restore':'hide'):type==='workshops'?(item.status==='approved'?'hide':hidden?'restore':'publish'):(hidden?'restore':'hide');
       const visibilityLabel=type==='workshops'&&visibilityAction==='publish'?'Approve':visibilityAction==='publish'?'Publish':visibilityAction==='restore'?'Restore':'Hide';
       const visibilityActions=canHide?'<button type="button" class="button button-ghost" data-central-action="'+visibilityAction+'" data-central-type="'+type+'" data-central-id="'+id+'">'+visibilityLabel+'</button>':'';
       const editAction=canEdit?'<button type="button" class="button button-ghost" data-central-action="edit" data-central-type="'+type+'" data-central-id="'+id+'">Edit</button>':'';
       const removeAction=['workshops','forum_categories'].includes(type)?'':'<button type="button" class="button button-ghost" style="border-color:#b91c1c;color:#b91c1c" data-central-action="delete" data-central-type="'+type+'" data-central-id="'+id+'">Delete</button>';
-      return '<article data-central-id="'+id+'" data-current-title="'+escape(item.title||item.name||'')+'" data-current-body="'+escape(item.body||item.description||'')+'" style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><strong>'+label+'</strong><span>'+status+'</span></div><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">'+preview+'</p><small>'+escape(date)+' · ID: '+id+'</small><div style="display:flex;gap:8px;flex-wrap:wrap">'+visibilityActions+editAction+reportActions+removeAction+'</div></article>';
+      const reporter=isReport&&item.reporter_id?'<small>Reported by member ID: '+escape(item.reporter_id)+'</small>':'';
+      return '<article data-central-id="'+id+'" data-current-title="'+escape(item.title||item.name||'')+'" data-current-body="'+escape(item.body||item.description||'')+'" data-current-services="'+escape(Array.isArray(item.services)?item.services.join('\n'):String(item.services||''))+'" data-current-address="'+escape(item.address||'')+'" data-current-city="'+escape(item.city||'')+'" data-current-state="'+escape(item.state||'')+'" data-current-pincode="'+escape(item.pincode||'')+'" data-current-hours="'+escape(item.opening_hours||'')+'" style="border:1px solid #dce3df;border-radius:10px;padding:14px;margin:10px 0;display:grid;gap:8px"><div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><strong>'+label+'</strong><span>'+status+'</span></div><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">'+preview+'</p>'+reporter+'<small>'+escape(date)+' · ID: '+id+'</small><div style="display:flex;gap:8px;flex-wrap:wrap">'+visibilityActions+editAction+lockAction+reportActions+removeAction+'</div></article>';
     }).join('');
   }
   function renderCentralAudit(items) {
@@ -1016,9 +1102,17 @@
     try {
       const result=await centralModerationRequest('GET');
       centralModerationItems=Array.isArray(result.items)?result.items:[];
+      centralModerationHasMore=Object.values(result.hasMoreByType||{}).some(Boolean);
+      centralAuditHasMore=result.auditHasMore===true;
       renderCentralModeration(centralModerationItems);
       renderCentralAudit(result.audit||[]);
-      moderationMessage.textContent='Loaded '+(result.items?.length||0)+' records. Hidden content remains stored and can be restored.';
+      if(moderationPrev)moderationPrev.disabled=centralModerationPage<=1;
+      if(moderationNext)moderationNext.disabled=!centralModerationHasMore;
+      if(moderationPageLabel)moderationPageLabel.textContent='Page '+centralModerationPage+' · 50 per content type';
+      if(auditPrev)auditPrev.disabled=centralAuditPage<=1;
+      if(auditNext)auditNext.disabled=!centralAuditHasMore;
+      if(auditPageLabel)auditPageLabel.textContent='Page '+centralAuditPage+' · 50 activity entries';
+      moderationMessage.textContent='Loaded page '+centralModerationPage+' ('+(result.items?.length||0)+' content records). Older records can be opened with Next. Hidden content remains stored and can be restored.';
     } catch(error) {
       moderationList.textContent='Moderation records could not be loaded.';
       moderationMessage.textContent=error.message;
@@ -1037,14 +1131,28 @@
     if(action==='edit') {
       const card=moderationList.querySelector('[data-central-id="'+CSS.escape(id)+'"]')?.closest('article');
       const current=card?.dataset.currentBody||'';
-      const next=prompt('Edit the content:',current);
-      if(next===null)return;
-      if(itemType==='forum_categories'||itemType==='forum_topics'||itemType==='workshop_reviews') {
-        const currentTitle=card?.dataset.currentTitle||'';
-        const title=prompt('Edit the title:',currentTitle);
-        if(title===null)return;
-        body.title=title;body.body=next;
-      } else body.body=next;
+      if(itemType==='workshops') {
+        const ask=(label,key)=>prompt('Edit workshop '+label+':',card?.dataset[key]||'');
+        const name=ask('name','currentTitle'); if(name===null)return;
+        const description=ask('description','currentBody'); if(description===null)return;
+        const services=ask('services','currentServices'); if(services===null)return;
+        const address=ask('address','currentAddress'); if(address===null)return;
+        const city=ask('city','currentCity'); if(city===null)return;
+        const state=ask('state','currentState'); if(state===null)return;
+        const pincode=ask('postal code','currentPincode'); if(pincode===null)return;
+        const openingHours=ask('opening hours','currentHours'); if(openingHours===null)return;
+        body.title=name;body.body=description;body.services=services;body.address=address;
+        body.city=city;body.state=state;body.pincode=pincode;body.opening_hours=openingHours;
+      } else {
+        const next=prompt('Edit the content:',current);
+        if(next===null)return;
+        if(itemType==='forum_categories'||itemType==='forum_topics'||itemType==='workshop_reviews') {
+          const currentTitle=card?.dataset.currentTitle||'';
+          const title=prompt('Edit the title:',currentTitle);
+          if(title===null)return;
+          body.title=title;body.body=next;
+        } else body.body=next;
+      }
     }
     if(type==='workshop_reports'&&(action==='resolve'||action==='dismiss'||action==='investigate')) {
       const note=prompt('Optional moderation note (leave blank if not needed):','');
@@ -1068,8 +1176,12 @@
     runCentralModerationAction(button.dataset.centralType,button.dataset.centralId,button.dataset.centralAction).finally(()=>{button.disabled=false;});
   });
   document.querySelector('#central-moderation-refresh')?.addEventListener('click',loadCentralModeration);
-  moderationFilter?.addEventListener('change',loadCentralModeration);
+  moderationFilter?.addEventListener('change',()=>{centralModerationPage=1;loadCentralModeration();});
   moderationSearch?.addEventListener('input',()=>renderCentralModeration(centralModerationItems));
+  moderationPrev?.addEventListener('click',()=>{if(centralModerationPage>1){centralModerationPage--;loadCentralModeration();}});
+  moderationNext?.addEventListener('click',()=>{if(centralModerationHasMore){centralModerationPage++;loadCentralModeration();}});
+  auditPrev?.addEventListener('click',()=>{if(centralAuditPage>1){centralAuditPage--;loadCentralModeration();}});
+  auditNext?.addEventListener('click',()=>{if(centralAuditHasMore){centralAuditPage++;loadCentralModeration();}});
 
   const adminForumForm = document.querySelector('#admin-forum-post-form');
   const adminForumCategory = document.querySelector('#admin-forum-category');
@@ -1123,7 +1235,9 @@
             p_answer_name: adminForumPublisherName
           }
         });
-        adminForumMessage.textContent = 'Question and answer published under ECU File Service India.';
+        const auditOk = await recordAdminAuditEvent('forum_qa_published');
+        adminForumMessage.textContent = auditOk ? 'Question and answer published under ECU File Service India.' : 'Question and answer published, but the activity log entry could not be recorded.';
+        if (!auditOk) adminForumMessage.classList.add('admin-error');
         adminForumForm.elements.namedItem('title').value = '';
         adminForumForm.elements.namedItem('question').value = '';
         adminForumForm.elements.namedItem('answer').value = '';
@@ -1150,11 +1264,13 @@
     setupAdminFolders();
     await loadAdminForumCategories();
     await loadCentralModeration();
+
     await loadPricing();
     await loadOrders();
     await loadAdvertisingInquiries();
     await loadAdvertisingQuotes();
     await loadSiteContent();
+    await loadSitePageContent();
     await loadSoftwareProducts();
     await loadMembers();
     await loadAdminCustomerRequests();

@@ -93,6 +93,7 @@
       const preview = topic.body.length > 280 ? topic.body.slice(0, 280) + '…' : topic.body;
       return "<article class='topic-card'>" +
         "<div class='topic-card-top'><span class='topic-tag'>" + escapeHtml(category ? category.title : 'Discussion') + "</span>" +
+        (topic.is_hidden ? "<span class='topic-tag'>HIDDEN FROM PUBLIC</span>" : '') +
         (topic.is_pinned ? "<span class='topic-pin'>PINNED</span>" : '') +
         (topic.is_locked ? "<span class='topic-locked'>LOCKED</span>" : '') +
         (topic.accepted_reply_id ? "<span class='topic-tag'>SOLVED</span>" : '') +
@@ -114,7 +115,7 @@
       const searchTerm = String(searchInput && searchInput.value || '').trim();
       const rows = searchTerm.length >= 2
         ? await api.rest('rpc/forum_search_topics', { method: 'POST', body: { p_query: searchTerm, p_limit: 100 } })
-        : await api.rest('forum_topics?select=id,category_id,author_id,title,body,is_pinned,is_locked,accepted_reply_id,author_display_name,created_at&order=is_pinned.desc,created_at.desc&limit=100');
+        : await api.rest('forum_topics?select=id,category_id,author_id,title,body,is_pinned,is_locked,is_hidden,accepted_reply_id,author_display_name,created_at&order=is_pinned.desc,created_at.desc&limit=100');
       topics = Array.isArray(rows) ? rows : [];
       topics.forEach(function (topic) { topic.reply_count = 0; });
       const topicIds = topics.filter(function (topic) { return validUuid(topic.id); }).map(function (topic) { return topic.id; });
@@ -219,17 +220,25 @@
     const reportId = button.getAttribute('data-report-id');
     button.disabled = true;
     try {
+      const session = api && api.getSession ? api.getSession() : null;
+      const token = session && session.access_token;
+      if (!token) throw new Error('Moderator sign-in expired. Please sign in again.');
+      const submitCentralAction = async function(type, centralAction, id, extra) {
+        const response = await fetch('/api/admin/moderation', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ type: type, action: centralAction, id: id }, extra || {}))
+        });
+        let result = {};
+        try { result = await response.json(); } catch (_) {}
+        if (!response.ok) throw new Error(result.error || 'Moderation action could not be saved.');
+        return result;
+      };
+
       if (action === 'resolve-report' && validUuid(reportId)) {
-        await api.rest('forum_reports?id=eq.' + encodeURIComponent(reportId), {
-          method: 'PATCH',
-          body: { status: 'resolved', resolved_by: user.id, resolved_at: new Date().toISOString() },
-          prefer: 'return=minimal'
-        });
+        await submitCentralAction('forum_reports', 'resolve', reportId);
       } else if ((action === 'hide-topic' || action === 'hide-reply') && validUuid(targetId)) {
-        const table = action === 'hide-topic' ? 'forum_topics' : 'forum_replies';
-        await api.rest(table + '?id=eq.' + encodeURIComponent(targetId), {
-          method: 'PATCH', body: { is_hidden: true }, prefer: 'return=minimal'
-        });
+        await submitCentralAction(action === 'hide-topic' ? 'forum_topics' : 'forum_replies', 'hide', targetId);
       } else if ((action === 'edit-topic' || action === 'edit-reply') && validUuid(targetId)) {
         const isTopic = action === 'edit-topic';
         const table = isTopic ? 'forum_topics' : 'forum_replies';
@@ -242,20 +251,18 @@
         if (body === null) return;
         if (isTopic && (title.trim().length < 8 || title.trim().length > 160)) throw new Error('Topic title must be 8–160 characters');
         if (body.trim().length < (isTopic ? 20 : 2) || body.trim().length > (isTopic ? 12000 : 8000)) throw new Error('Content length is invalid');
-        await api.rest(table + '?id=eq.' + encodeURIComponent(targetId), {
-          method: 'PATCH', body: isTopic ? { title: title.trim(), body: body.trim(), updated_at: new Date().toISOString() } : { body: body.trim(), updated_at: new Date().toISOString() }, prefer: 'return=minimal'
-        });
+        await submitCentralAction(isTopic ? 'forum_topics' : 'forum_replies', 'edit', targetId, isTopic
+          ? { title: title.trim(), body: body.trim() }
+          : { body: body.trim() });
       } else if ((action === 'delete-topic' || action === 'delete-reply') && validUuid(targetId)) {
         if (!window.confirm('Permanently delete this ' + (action === 'delete-topic' ? 'topic and its replies' : 'reply') + '? This cannot be undone.')) return;
-        const table = action === 'delete-topic' ? 'forum_topics' : 'forum_replies';
-        await api.rest(table + '?id=eq.' + encodeURIComponent(targetId), { method: 'DELETE', prefer: 'return=minimal' });
+        const type = action === 'delete-topic' ? 'forum_topics' : 'forum_replies';
+        await submitCentralAction(type, 'delete', targetId, { confirmPermanentDelete: true });
       } else if (action === 'lock-topic' && validUuid(targetId)) {
         const topic = await api.rest('forum_topics?select=id,is_locked&id=eq.' + encodeURIComponent(targetId) + '&limit=1');
         const row = Array.isArray(topic) ? topic[0] : null;
         if (!row) throw new Error('Topic not found');
-        await api.rest('forum_topics?id=eq.' + encodeURIComponent(targetId), {
-          method: 'PATCH', body: { is_locked: !row.is_locked }, prefer: 'return=minimal'
-        });
+        await submitCentralAction('forum_topics', row.is_locked ? 'unlock' : 'lock', targetId);
       } else {
         throw new Error('Invalid moderation action');
       }
@@ -314,7 +321,7 @@
     if (!validUuid(topicId)) return;
     let topic = topics.find(function (item) { return item.id === topicId; });
     try {
-      const found = await api.rest('forum_topics?select=id,category_id,author_id,title,body,is_pinned,is_locked,accepted_reply_id,author_display_name,created_at&id=eq.' + encodeURIComponent(topicId) + '&limit=1');
+      const found = await api.rest('forum_topics?select=id,category_id,author_id,title,body,is_pinned,is_locked,is_hidden,accepted_reply_id,author_display_name,created_at&id=eq.' + encodeURIComponent(topicId) + '&limit=1');
       if (Array.isArray(found) && found.length) topic = found[0];
     } catch (_) {}
     if (!topic) {
@@ -326,7 +333,7 @@
     $('#forum-thread-title').textContent = topic.title;
     const category = categories.find(function (item) { return item.id === topic.category_id; });
     $('#forum-thread-category').textContent = category ? category.title : 'Workshop discussion';
-    $('#forum-thread-meta').textContent = 'By ' + displayNameFor(topic.author_id, topicList._profiles || {}, topic) +  + ' · ' + formatDate(topic.created_at) + (topic.is_pinned ? ' · Pinned' : '');
+    $('#forum-thread-meta').textContent = 'By ' + displayNameFor(topic.author_id, topicList._profiles || {}, topic) + ' · ' + formatDate(topic.created_at) + (topic.is_pinned ? ' · Pinned' : '');
     $('#forum-thread-body').textContent = topic.body;
     $('#forum-thread-category').textContent = (category ? category.title : 'Workshop discussion') + (topic.accepted_reply_id ? ' · SOLVED' : '');
     $('#forum-report-topic').hidden = !user;
@@ -353,7 +360,7 @@
       $('#forum-reply-count').textContent = replies.length + (replies.length === 1 ? ' reply' : ' replies');
       setMessage(message, replies.length ? '' : 'No replies yet. Share a useful test result or a clarifying question.');
       list.innerHTML = replies.map(function (reply) {
-        return "<article class='reply-card" + (activeTopic.accepted_reply_id === reply.id ? " accepted-solution-card" : "") + "'><div class='reply-card-head'><strong>" + escapeHtml(displayNameFor(reply.author_id, profiles, reply)) + "</strong>" + "<span>" + (activeTopic.accepted_reply_id === reply.id ? "<span class='topic-tag'>ACCEPTED SOLUTION</span> " : "") + escapeHtml(formatDate(reply.created_at)) + "</span></div>" +
+        return "<article class='reply-card" + (activeTopic.accepted_reply_id === reply.id ? " accepted-solution-card" : "") + "'><div class='reply-card-head'><strong>" + escapeHtml(displayNameFor(reply.author_id, profiles, reply)) + "</strong>" + "<span>" + (activeTopic.accepted_reply_id === reply.id ? "<span class='topic-tag'>ACCEPTED SOLUTION</span> " : "") + (reply.is_hidden ? "<span class='topic-tag'>HIDDEN FROM PUBLIC</span> " : "") + escapeHtml(formatDate(reply.created_at)) + "</span></div>" +
           "<p class='reply-card-body'>" + escapeHtml(reply.body) + "</p>" +
           ((user && activeTopic && activeTopic.author_id === user.id) ? "<div class='reply-card-actions'><button type='button' class='button button-outline accept-solution' data-reply-id='" + escapeHtml(reply.id) + "'>" + (activeTopic.accepted_reply_id === reply.id ? 'Unmark solution' : 'Accept solution') + "</button> <button type='button' class='plain-report report-reply' data-reply-id='" + escapeHtml(reply.id) + "'>Report reply</button></div>" : (user ? "<div class='reply-card-actions'><button type='button' class='plain-report report-reply' data-reply-id='" + escapeHtml(reply.id) + "'>Report reply</button></div>" : '')) +
           "</article>";
@@ -487,7 +494,7 @@
     const button = $('#forum-new-topic-form').querySelector('button[type=submit]');
     button.disabled = true;
     try {
-      const created = await api.rest('forum_topics?select=id,category_id,author_id,title,body,is_pinned,is_locked,created_at', {
+      const created = await api.rest('forum_topics?select=id,category_id,author_id,title,body,is_pinned,is_locked,is_hidden,created_at', {
         method: 'POST',
         body: { category_id: categoryId, author_id: user.id, title: title, body: body },
         prefer: 'return=representation'
@@ -570,11 +577,12 @@
     const button = $('#forum-reply-form').querySelector('button[type=submit]');
     button.disabled = true;
     try {
-      await api.rest('forum_replies', {
+      const savedReply = await api.rest('forum_replies?select=id,is_hidden', {
         method: 'POST',
         body: { topic_id: activeTopic.id, author_id: user.id, body: body },
-        prefer: 'return=minimal'
+        prefer: 'return=representation'
       });
+      const postedReply = Array.isArray(savedReply) ? savedReply[0] : savedReply;
       $('#forum-reply-body').value = '';
       setMessage($('#forum-reply-form-message'), 'Reply posted.', 'success');
       await loadReplies(activeTopic.id);
@@ -620,6 +628,7 @@
     const who = document.createElement('strong'); who.textContent = displayName || 'Community member';
     const time = document.createElement('time'); time.dateTime = row.created_at || ''; time.textContent = formatDate(row.created_at);
     const body = document.createElement('p'); body.textContent = row.body || ''; head.append(who,time); article.append(avatar,head,body);
+    if (row.is_hidden) { const pending = document.createElement('span'); pending.className = 'topic-tag'; pending.textContent = 'HIDDEN FROM PUBLIC'; article.append(pending); }
     if (row.reply_to_message_id) { const parent=chatMessagesById[row.reply_to_message_id]; const reference=document.createElement('div'); reference.className='chat-reply-reference';
       if(parent){const label=document.createElement('strong');label.textContent='Replying to '+displayNameFor(parent.author_id,profiles)+': ';const preview=document.createElement('span');preview.textContent=String(parent.body||'').slice(0,220)+(String(parent.body||'').length>220?'…':'');reference.append(label,preview);}
       else reference.textContent='Reply to an earlier community message'; article.append(reference);}
@@ -630,7 +639,7 @@
     if (!api || !chatList || chatRefreshBusy) return;
     chatRefreshBusy = true;
     try {
-      const rows = await api.rest('forum_chat_messages?select=id,author_id,body,created_at,reply_to_message_id&order=created_at.desc&limit=100');
+      const rows = await api.rest('forum_chat_messages?select=id,author_id,body,created_at,reply_to_message_id,is_hidden&order=created_at.desc&limit=100');
       const messages = Array.isArray(rows) ? rows.slice().reverse() : [];
       chatMessagesById = {}; messages.forEach(function(row){chatMessagesById[row.id]=row;});
       const missing=Array.from(new Set(messages.map(function(row){return row.reply_to_message_id;}).filter(function(id){return id&&!chatMessagesById[id]&&validUuid(id);})));
@@ -744,7 +753,7 @@
     if (!body || body.length > 1200) { if (chatStatus) chatStatus.textContent = 'Messages must be 1–1,200 characters.'; return; }
     chatSend.disabled = true;
     try {
-      const savedMessage = await api.rest('forum_chat_messages?select=id', { method: 'POST', body: { author_id: user.id, body: body, reply_to_message_id: selectedChatReply ? selectedChatReply.id : null }, prefer: 'return=representation' });
+      const savedMessage = await api.rest('forum_chat_messages?select=id,is_hidden', { method: 'POST', body: { author_id: user.id, body: body, reply_to_message_id: selectedChatReply ? selectedChatReply.id : null }, prefer: 'return=representation' });
       const postedMessage = Array.isArray(savedMessage) ? savedMessage[0] : savedMessage;
       let autoTopicSaved = false;
       try {
@@ -754,16 +763,19 @@
           if (category) {
             const title = classification.title.length >= 8 ? classification.title.slice(0, 160) : ('Workshop discussion: ' + classification.title).slice(0, 160);
             const topicBody = 'Automatically saved from the public live workshop chat. Original message by ' + (profile.display_name || 'community member') + ':\\n\\n' + body;
-            await api.rest('forum_topics?select=id', {
+            const savedTopic = await api.rest('forum_topics?select=id,is_hidden', {
               method: 'POST',
               body: { category_id: category.id, author_id: user.id, title: title, body: topicBody, source_chat_message_id: postedMessage.id },
               prefer: 'return=representation'
             });
-            autoTopicSaved = true;
+            const savedTopicRow = Array.isArray(savedTopic) ? savedTopic[0] : savedTopic;
+            autoTopicSaved = Boolean(savedTopicRow && validUuid(savedTopicRow.id));
           }
         }
       } catch (_) { /* Chat must still work if auto-topic promotion is rate-limited or unavailable. */ }
-      chatInput.value = ''; selectedChatReply = null; $('#forum-chat-reply-context').hidden = true; chatInput.placeholder = 'Ask a concise diagnostic question. Never share VINs, passwords or customer data.'; if (chatStatus) chatStatus.textContent = autoTopicSaved ? 'Message posted and saved automatically to Workshop Topics.' : 'Message posted.';
+      chatInput.value = ''; selectedChatReply = null; $('#forum-chat-reply-context').hidden = true; chatInput.placeholder = 'Ask a concise diagnostic question. Never share VINs, passwords or customer data.'; if (chatStatus) {
+        chatStatus.textContent = autoTopicSaved ? 'Message posted and saved automatically to Workshop Topics.' : 'Message posted.';
+      }
       await loadChatMessages();
       if (autoTopicSaved) { await loadCategories(); await loadTopics(); }
       // A transparent, clearly labelled automated prompt is shown locally only; it never impersonates a user or writes fake chat history.

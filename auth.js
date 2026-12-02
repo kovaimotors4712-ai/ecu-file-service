@@ -390,6 +390,13 @@
     }
   };
   window.EfsiSupabase = api;
+  if (!document.querySelector('script[data-site-page-content]')) {
+    const pageContentScript = document.createElement('script');
+    pageContentScript.src = '/site-page-content.js';
+    pageContentScript.defer = true;
+    pageContentScript.dataset.sitePageContent = 'true';
+    document.head.appendChild(pageContentScript);
+  }
 
   const dialog = document.querySelector('#account-dialog');
   if (!dialog) return;
