@@ -821,32 +821,85 @@
     }
   }
   function setupAdminFolders() {
-    const dashboard=document.querySelector('#admin-dashboard');if(!dashboard||dashboard.dataset.folderized==='true')return;
-    const title=dashboard.querySelector('.admin-title');if(!title)return;dashboard.dataset.folderized='true';
-    const nav=document.createElement('nav');nav.className='admin-folder-nav';nav.setAttribute('aria-label','Admin workspace folders');
-    const grid=document.createElement('div');grid.className='admin-folder-grid';
-    const pick=function(selector){return dashboard.querySelector(selector);};
-    const requests=document.createElement('section');requests.className='pricing-settings admin-customer-requests';
+    const dashboard=document.querySelector('#admin-dashboard');
+    if(!dashboard||dashboard.dataset.folderized==='true')return;
+    const title=dashboard.querySelector('.admin-title');
+    if(!title)return;
+    dashboard.dataset.folderized='true';
+    const nav=document.createElement('nav');
+    nav.className='admin-folder-nav';
+    nav.setAttribute('aria-label','Admin workspace folders');
+    const grid=document.createElement('div');
+    grid.className='admin-folder-grid';
+    const pickAll=function(selector){return Array.from(dashboard.querySelectorAll(selector));};
+    const requests=document.createElement('section');
+    requests.className='pricing-settings admin-customer-requests';
     requests.innerHTML='<div><span class="form-kicker">CUSTOMER INBOX</span><h2>Customer requirements</h2><p>Private requests from customers. Only authorized administrators can review and reply.</p></div><p id="admin-customer-requests-message" class="admin-message" role="status">Loading customer requirements…</p><div id="admin-customer-requests-list" class="admin-order-list"></div>';
-    const notifications=document.createElement('section');notifications.className='admin-notifications-panel';
+    const notifications=document.createElement('section');
+    notifications.className='admin-notifications-panel';
     notifications.innerHTML='<span class="form-kicker">WORK QUEUE</span><h2>Notifications & pending work</h2><p>Counts summarize current pending queues. Open a folder to review the actual records.</p><div id="admin-notifications-list" class="admin-notifications-list"></div>';
-    const defs=[{key:'notifications',title:'Overview & Alerts',nodes:[notifications]},{key:'members',title:'Members & Access',nodes:[]},{key:'orders',title:'Orders',nodes:[]},{key:'requirements',title:'Customer Inbox',nodes:[requests]},{key:'software',title:'Software Store',nodes:[]},{key:'advertising',title:'Announcements',nodes:[]},{key:'forum',title:'Forum Post Manager',nodes:[]},{key:'settings',title:'Settings',nodes:[]}];
-    defs.find(x=>x.key==='orders').nodes=[pick('.admin-dashboard-controls'),...Array.from(dashboard.querySelectorAll('.admin-analytics-section')),pick('#orders-message'),pick('#order-list')].filter(Boolean);
-    defs.find(x=>x.key==='advertising').nodes=[pick('[aria-labelledby="site-content-title"]')].filter(Boolean);
-    defs.find(x=>x.key==='software').nodes=[pick('[aria-labelledby="software-products-title"]')].filter(Boolean);
-    defs.find(x=>x.key==='members').nodes=[pick('[aria-labelledby="member-management-title"]')].filter(Boolean);
-    defs.find(x=>x.key==='forum').nodes=[pick('#forum-post-manager-section')].filter(Boolean);
-    defs.find(x=>x.key==='settings').nodes=[pick('[aria-labelledby="pricing-settings-title"]'),pick('[aria-labelledby="public-contact-title"]')].filter(Boolean);
+    const defs=[
+      {key:'notifications',title:'Overview & Alerts',nodes:[notifications]},
+      {key:'members',title:'Members & Access',nodes:[]},
+      {key:'orders',title:'Orders',nodes:[]},
+      {key:'requirements',title:'Customer Inbox',nodes:[requests]},
+      {key:'software',title:'Software Store',nodes:[]},
+      {key:'advertising',title:'Announcements',nodes:[]},
+      {key:'forum',title:'Forum & Moderation',nodes:[]},
+      {key:'settings',title:'Website Settings & SEO',nodes:[]}
+    ];
+    const add=(key,nodes)=>{defs.find(x=>x.key===key).nodes.push(...nodes.filter(Boolean));};
+    add('orders',[...pickAll('.admin-dashboard-controls'),...pickAll('.admin-analytics-section'),...pickAll('#orders-message'),...pickAll('#order-list')]);
+    add('advertising',pickAll('[aria-labelledby="site-content-title"]'));
+    add('software',pickAll('[aria-labelledby="software-products-title"]'));
+    add('members',pickAll('[aria-labelledby="member-management-title"]'));
+    add('forum',[...pickAll('#forum-post-manager-section'),...pickAll('[aria-labelledby="central-moderation-title"]')]);
+    add('settings',[...pickAll('[aria-labelledby="pricing-settings-title"]'),...pickAll('[aria-labelledby="public-contact-title"]'),...pickAll('[aria-labelledby="site-page-content-title"]')]);
     defs.forEach(function(def){
-      const details=document.createElement('details');details.className='admin-folder';details.dataset.adminFolder=def.key;details.open=['notifications','members'].includes(def.key);
-      const summary=document.createElement('summary');const label=document.createElement('span');label.className='admin-folder-title';label.textContent=def.title;
-      const badge=document.createElement('span');badge.className='admin-folder-badge';badge.dataset.adminFolderBadge=def.key;badge.hidden=true;badge.textContent='0';summary.append(label,badge);details.append(summary);
-      const content=document.createElement('div');content.className='admin-folder-content';details.append(content);def.nodes.forEach(function(node){content.append(node);});grid.append(details);
-      const shortcut=document.createElement('button');shortcut.type='button';shortcut.className='admin-folder-shortcut';shortcut.dataset.adminFolderOpen=def.key;
-      const shortcutLabel=document.createElement('span');shortcutLabel.textContent=def.title;const shortcutBadge=document.createElement('span');shortcutBadge.className='admin-folder-badge';shortcutBadge.dataset.adminFolderBadge=def.key;shortcutBadge.hidden=true;shortcutBadge.textContent='0';shortcut.append(shortcutLabel,shortcutBadge);
-      shortcut.addEventListener('click',function(){details.open=true;details.scrollIntoView({behavior:'smooth',block:'start'});});nav.append(shortcut);
+      const details=document.createElement('details');
+      details.className='admin-folder';
+      details.dataset.adminFolder=def.key;
+      details.open=def.key==='notifications';
+      details.addEventListener('toggle',function(){
+        if(!details.open)return;
+        grid.querySelectorAll('.admin-folder[open]').forEach(function(other){if(other!==details)other.open=false;});
+      });
+      const summary=document.createElement('summary');
+      const label=document.createElement('span');
+      label.className='admin-folder-title';
+      label.textContent=def.title;
+      const badge=document.createElement('span');
+      badge.className='admin-folder-badge';
+      badge.dataset.adminFolderBadge=def.key;
+      badge.hidden=true;
+      badge.textContent='0';
+      summary.append(label,badge);
+      details.append(summary);
+      const content=document.createElement('div');
+      content.className='admin-folder-content';
+      details.append(content);
+      def.nodes.forEach(function(node){content.append(node);});
+      grid.append(details);
+      const shortcut=document.createElement('button');
+      shortcut.type='button';
+      shortcut.className='admin-folder-shortcut';
+      shortcut.dataset.adminFolderOpen=def.key;
+      const shortcutLabel=document.createElement('span');
+      shortcutLabel.textContent=def.title;
+      const shortcutBadge=document.createElement('span');
+      shortcutBadge.className='admin-folder-badge';
+      shortcutBadge.dataset.adminFolderBadge=def.key;
+      shortcutBadge.hidden=true;
+      shortcutBadge.textContent='0';
+      shortcut.append(shortcutLabel,shortcutBadge);
+      shortcut.addEventListener('click',function(){
+        details.open=true;
+        details.scrollIntoView({behavior:'smooth',block:'start'});
+      });
+      nav.append(shortcut);
     });
-    title.after(nav,grid);updateAdminFolderBadges();
+    title.after(nav,grid);
+    updateAdminFolderBadges();
   }
   async function loadAdminCustomerRequests() {
     const list=document.querySelector('#admin-customer-requests-list'),status=document.querySelector('#admin-customer-requests-message');if(!list||!status)return;
