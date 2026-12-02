@@ -333,7 +333,7 @@
     $('#forum-thread-title').textContent = topic.title;
     const category = categories.find(function (item) { return item.id === topic.category_id; });
     $('#forum-thread-category').textContent = category ? category.title : 'Workshop discussion';
-    $('#forum-thread-meta').textContent = 'By ' + displayNameFor(topic.author_id, topicList._profiles || {}, topic) + ' · ' + formatDate(topic.created_at) + (topic.is_pinned ? ' · Pinned' : '') + (topic.is_hidden ? ' · Awaiting approval' : '');
+    $('#forum-thread-meta').textContent = 'By ' + displayNameFor(topic.author_id, topicList._profiles || {}, topic) + ' · ' + formatDate(topic.created_at) + (topic.is_pinned ? ' · Pinned' : '');
     $('#forum-thread-body').textContent = topic.body;
     $('#forum-thread-category').textContent = (category ? category.title : 'Workshop discussion') + (topic.accepted_reply_id ? ' · SOLVED' : '');
     $('#forum-report-topic').hidden = !user;
@@ -502,7 +502,7 @@
       const newTopic = Array.isArray(created) ? created[0] : created;
       $('#forum-new-topic-form').reset();
       $('#forum-new-topic-panel').hidden = true;
-      setMessage(topicsMessage, newTopic && newTopic.is_hidden ? 'Topic submitted for approval. It will be visible to the community after review.' : 'Topic published.', 'success');
+      setMessage(topicsMessage, 'Topic published.', 'success');
       await loadTopics();
       if (newTopic && validUuid(newTopic.id)) await openTopic(newTopic.id);
     } catch (_) {
@@ -584,7 +584,7 @@
       });
       const postedReply = Array.isArray(savedReply) ? savedReply[0] : savedReply;
       $('#forum-reply-body').value = '';
-      setMessage($('#forum-reply-form-message'), postedReply && postedReply.is_hidden ? 'Reply submitted for approval. It will appear after review.' : 'Reply posted.', 'success');
+      setMessage($('#forum-reply-form-message'), 'Reply posted.', 'success');
       await loadReplies(activeTopic.id);
       await loadTopics();
     } catch (_) {
@@ -756,7 +756,6 @@
       const savedMessage = await api.rest('forum_chat_messages?select=id,is_hidden', { method: 'POST', body: { author_id: user.id, body: body, reply_to_message_id: selectedChatReply ? selectedChatReply.id : null }, prefer: 'return=representation' });
       const postedMessage = Array.isArray(savedMessage) ? savedMessage[0] : savedMessage;
       let autoTopicSaved = false;
-      let autoTopicPending = false;
       try {
         const classification = classifyChatTopic(body);
         if (postedMessage && validUuid(postedMessage.id) && classification && body.length >= 40 && profile) {
@@ -771,14 +770,11 @@
             });
             const savedTopicRow = Array.isArray(savedTopic) ? savedTopic[0] : savedTopic;
             autoTopicSaved = Boolean(savedTopicRow && validUuid(savedTopicRow.id));
-            autoTopicPending = Boolean(savedTopicRow && savedTopicRow.is_hidden);
           }
         }
       } catch (_) { /* Chat must still work if auto-topic promotion is rate-limited or unavailable. */ }
       chatInput.value = ''; selectedChatReply = null; $('#forum-chat-reply-context').hidden = true; chatInput.placeholder = 'Ask a concise diagnostic question. Never share VINs, passwords or customer data.'; if (chatStatus) {
-        const messageStatus = postedMessage && postedMessage.is_hidden ? 'Message submitted for approval' : 'Message posted';
-        const topicStatus = autoTopicSaved ? (autoTopicPending ? 'Discussion also submitted for approval' : 'Discussion saved automatically to Workshop Topics') : '';
-        chatStatus.textContent = [messageStatus, topicStatus].filter(Boolean).join('. ') + '.';
+        chatStatus.textContent = autoTopicSaved ? 'Message posted and saved automatically to Workshop Topics.' : 'Message posted.';
       }
       await loadChatMessages();
       if (autoTopicSaved) { await loadCategories(); await loadTopics(); }
