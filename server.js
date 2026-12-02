@@ -2028,7 +2028,8 @@ async function handleAdminCentralModeration(request, response, url) {
   const admin = await requireCommunityModerator(request);
   if (!admin) { jsonResponse(response,403,{error:'Administrator or authorized moderator role is required.'}); return true; }
   if (!supabaseServiceRoleKey) { jsonResponse(response,503,{error:'Central moderation is not configured.'}); return true; }
-  const token = serviceToken();
+  const token = admin.token;
+  const auditToken = serviceToken();
   if (request.method === 'GET') {
     const type = String(url.searchParams.get('type') || 'all');
     const requestedLimit = Number(url.searchParams.get('limit') || 50);
@@ -2053,7 +2054,7 @@ async function handleAdminCentralModeration(request, response, url) {
       for (const item of rows.slice(0,limit)) items.push({ ...item, content_type:key });
     }
     items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
-    const auditResult = await supabaseRequest(token,'rest/v1/community_admin_audit?select=id,actor_id,action,target_type,target_id,details,created_at&order=created_at.desc,id.asc&limit='+(auditLimit+1)+'&offset='+auditOffset,{timeoutMs:12000});
+    const auditResult = await supabaseRequest(auditToken,'rest/v1/community_admin_audit?select=id,actor_id,action,target_type,target_id,details,created_at&order=created_at.desc,id.asc&limit='+(auditLimit+1)+'&offset='+auditOffset,{timeoutMs:12000});
     if (!auditResult.ok) { jsonResponse(response,502,{error:'Admin activity log could not be loaded.'}); return true; }
     const auditRows = await auditResult.json();
     const auditHasMore = auditRows.length > auditLimit;
@@ -2360,7 +2361,7 @@ async function handleAdminMemberActivity(request,response){
   ];
   const results=await Promise.all(sources.map(async source=>{
     try{
-      const upstream=await supabaseRequest(serviceToken(),'rest/v1/'+source[1],{timeoutMs:12000});
+      const upstream=await supabaseRequest(admin.token,'rest/v1/'+source[1],{timeoutMs:12000});
       if(!upstream.ok)return {source:source[0],rows:[],unavailable:true};
       return {source:source[0],rows:await upstream.json(),labelField:source[2]};
     }catch(_){return {source:source[0],rows:[],unavailable:true};}
