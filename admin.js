@@ -992,24 +992,6 @@
     finally{button.disabled=false;}
   });
   memberList.addEventListener('click',async function(event){
-    const activityButton=event.target.closest('button[data-member-activity]');
-    if(activityButton){
-      const id=activityButton.dataset.memberActivity;
-      const panel=memberList.querySelector('[data-member-activity-panel="'+id+'"]');
-      if(!panel)return;
-      if(!panel.hidden){panel.hidden=true;activityButton.textContent='View activity history';return;}
-      panel.hidden=false;panel.textContent='Loading member activity…';activityButton.disabled=true;
-      try{
-        const result=await adminApi('/api/admin/member-activity?userId='+encodeURIComponent(id));
-        const events=Array.isArray(result.events)?result.events:[];
-        panel.innerHTML='<strong>Member contributions</strong>'+
-          (events.length?events.map(item=>'<p style="margin:8px 0;border-top:1px solid #e2e8e3;padding-top:8px"><strong>'+escape(item.type)+'</strong><br>'+escape(item.label)+'<br><small>'+escape(item.created_at?new Date(item.created_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'Time unavailable')+'</small></p>').join(''):'<p>No recorded member activity was found.</p>')+
-          (result.unavailable?.length?'<small>Some activity sources could not be loaded: '+escape(result.unavailable.join(', '))+'</small>':'');
-        activityButton.textContent='Hide activity history';
-      }catch(error){panel.textContent=error.message||'Member activity could not be loaded.';}
-      finally{activityButton.disabled=false;}
-      return;
-    }
     const button=event.target.closest('button[data-member-action]');if(!button)return;
     const id=button.dataset.memberId,action=button.dataset.memberAction;
     if(action==='delete'&&!confirm('Permanently delete this member account? This may affect their sign-in and related records.'))return;
