@@ -570,6 +570,14 @@ async function call(pathname, { method = 'GET', body, token } = {}) {
   return { response, payload };
 }
 
+test('all HTTP responses include baseline security headers including HSTS', async () => {
+  const { response } = await call('/api/health');
+  assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000');
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-frame-options'), 'DENY');
+  assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+});
+
 test('dynamic DTC landing pages render known generic codes and return 404 for unknown codes', async () => {
   const fixture = [
     { code: 'P0420', title: { en: 'Catalyst Efficiency Below Threshold' }, description: { en: 'The catalyst monitor reports efficiency below its threshold.' }, common_causes: [{ label: { en: 'Catalyst performance issue' } }], symptoms: [{ en: 'Check engine light' }], related_codes: ['P0430'] },
