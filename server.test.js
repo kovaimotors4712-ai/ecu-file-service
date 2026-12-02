@@ -2729,3 +2729,13 @@ test('member presence tracking is not included in this release', () => {
   }
   assert.equal(fs.existsSync(path.join(__dirname,'supabase/migrations/20261201180000_member_presence.sql')),false);
 });
+
+test('central moderation API denies anonymous and ordinary member sessions before accessing moderation data', async () => {
+  const anonymous = await call('/api/admin/moderation');
+  assert.equal(anonymous.response.status, 403);
+  assert.match(anonymous.payload.error, /authorized moderator role is required/i);
+
+  const member = await call('/api/admin/moderation', { token: tokens.customer });
+  assert.equal(member.response.status, 403);
+  assert.match(member.payload.error, /authorized moderator role is required/i);
+});
