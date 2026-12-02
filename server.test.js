@@ -2660,6 +2660,7 @@ test('owner approval rules hold only new community content for manual review', (
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
   const forum = fs.readFileSync(path.join(__dirname,'forum.js'),'utf8');
   const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201181000_owner_content_policies.sql'),'utf8');
+  const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
   assert.match(server,/async function handleAdminContentPolicies/);
   assert.match(server,/const admin=await requireAdmin\(request\)/);
   assert.match(server,/site_owner_content_policies/);
