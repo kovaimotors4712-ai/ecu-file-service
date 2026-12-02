@@ -512,49 +512,7 @@
     finally{button.disabled=false;}
   });
 
-  const ownerPolicyList=document.querySelector('#owner-content-policy-list');
-  const ownerPolicyMessage=document.querySelector('#owner-content-policy-message');
-  const ownerPolicyTypes=[
-    {key:'forum_topics',label:'Forum topics'},
-    {key:'forum_replies',label:'Forum replies'},
-    {key:'forum_chat_messages',label:'Live Chat messages'},
-    {key:'workshops',label:'Workshop listings'},
-    {key:'workshop_reviews',label:'Workshop reviews'}
-  ];
-  async function loadOwnerContentPolicies(){
-    if(!ownerPolicyList)return;
-    ownerPolicyList.textContent='Loading owner approval rules…';
-    try{
-      const result=await adminApi('/api/admin/content-policies');
-      const policies=Array.isArray(result.policies)?result.policies:[];
-      const byType={};policies.forEach(item=>{byType[item.content_type]=item;});
-      ownerPolicyList.innerHTML=ownerPolicyTypes.map(item=>{
-        const enabled=Boolean(byType[item.key]?.approval_required);
-        return '<article class="admin-order-card" style="padding:14px;margin:10px 0;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><label style="display:flex;gap:10px;align-items:center;flex:1"><input type="checkbox" data-owner-policy-toggle="'+item.key+'" '+(enabled?'checked':'')+'><span><strong>'+escape(item.label)+'</strong><small style="display:block;color:#68756f;margin-top:3px">Hold new submissions for Admin approval</small></span></label><button type="button" class="button button-ghost" data-owner-policy-save="'+item.key+'">Save rule</button></article>';
-      }).join('');
-      ownerPolicyMessage.textContent='Rules apply only to new submissions after the database migration is applied. Current content remains unchanged.';
-    }catch(error){
-      ownerPolicyList.textContent='Owner approval rules are not available yet.';
-      ownerPolicyMessage.textContent=error.message+' Apply the owner content policy migration before enabling these controls.';
-      ownerPolicyMessage.classList.add('admin-error');
-    }
-  }
-  ownerPolicyList?.addEventListener('click',async event=>{
-    const button=event.target.closest('button[data-owner-policy-save]');
-    if(!button)return;
-    const contentType=button.dataset.ownerPolicySave;
-    const toggle=ownerPolicyList.querySelector('[data-owner-policy-toggle="'+contentType+'"]');
-    if(!toggle)return;
-    button.disabled=true;
-    ownerPolicyMessage.classList.remove('admin-error');
-    try{
-      const result=await adminApi('/api/admin/content-policies',{method:'PATCH',body:JSON.stringify({content_type:contentType,approval_required:toggle.checked})});
-      ownerPolicyMessage.textContent=(result.policy?.approval_required?'New submissions will be held for review.':'New submissions may publish normally.')+(result.auditLogged===false?' Activity log entry could not be recorded.':'');
-    }catch(error){
-      ownerPolicyMessage.textContent=error.message;
-      ownerPolicyMessage.classList.add('admin-error');
-    }finally{button.disabled=false;}
-  });
+
   const sitePageContentForm=document.querySelector('#site-page-content-form');
   const sitePageSelect=document.querySelector('#site-page-select');
   const sitePageContentMessage=document.querySelector('#site-page-content-message');
@@ -1324,7 +1282,7 @@
     setupAdminFolders();
     await loadAdminForumCategories();
     await loadCentralModeration();
-    await loadOwnerContentPolicies();
+
     await loadPricing();
     await loadOrders();
     await loadAdvertisingInquiries();
