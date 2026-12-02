@@ -187,3 +187,15 @@ with check (
 
 comment on table public.site_owner_content_policies is
   'Admin-managed per-content-type approval settings. New content is held for manual review when approval_required is true; existing content is not changed.';
+
+-- The central Admin moderation screen can edit/deactivate Forum categories.
+-- Keep this capability Admin-only; Moderators retain read access but cannot
+-- change category definitions or activation state.
+grant update (title, description, is_active) on public.forum_categories to authenticated;
+
+drop policy if exists forum_categories_admin_update on public.forum_categories;
+create policy forum_categories_admin_update
+on public.forum_categories
+for update to authenticated
+using (coalesce((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false))
+with check (coalesce((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false));
