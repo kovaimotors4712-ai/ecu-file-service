@@ -2251,48 +2251,6 @@ async function handleAdminUsers(request,response){
 }
 
 
-async function handleAdminMemberActivity(request,response){
-  if(request.method!=='GET'){jsonResponse(response,405,{error:'Method Not Allowed'});return true;}
-  const admin=await requireAdmin(request);
-  if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
-  if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Member activity history is not configured.'});return true;}
-  const userId=new URL(request.url,'http://localhost').searchParams.get('userId')||'';
-  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)){
-    jsonResponse(response,400,{error:'Invalid member account ID.'});return true;
-  }
-  const sources=[
-    ['Forum topic','forum_topics?select=id,title,created_at&author_id=eq.'+encodeURIComponent(userId)+'&order=created_at.desc&limit=50','title'],
-    ['Forum reply','forum_replies?select=id,created_at&author_id=eq.'+encodeURIComponent(userId)+'&order=created_at.desc&limit=50',null],
-    ['Live Chat message','forum_chat_messages?select=id,created_at&author_id=eq.'+encodeURIComponent(userId)+'&order=created_at.desc&limit=50',null],
-    ['Workshop listing','workshops?select=id,name,created_at&owner_id=eq.'+encodeURIComponent(userId)+'&order=created_at.desc&limit=50','name'],
-    ['Workshop review','workshop_reviews?select=id,title,created_at&reviewer_id=eq.'+encodeURIComponent(userId)+'&order=created_at.desc&limit=50','title'],
-    ['Customer request','forum_customer_requests?select=id,request_type,status,created_at&user_id=eq.'+encodeURIComponent(userId)+'&order=created_at.desc&limit=50',null],
-    ['Forum report','forum_reports?select=id,status,created_at&reporter_id=eq.'+encodeURIComponent(userId)+'&order=created_at.desc&limit=50',null],
-    ['Workshop report','workshop_reports?select=id,status,created_at&reporter_id=eq.'+encodeURIComponent(userId)+'&order=created_at.desc&limit=50',null]
-  ];
-  const results=await Promise.all(sources.map(async source=>{
-    try{
-      const upstream=await supabaseRequest(admin.token,'rest/v1/'+source[1],{timeoutMs:12000});
-      if(!upstream.ok)return {source:source[0],rows:[],unavailable:true};
-      return {source:source[0],rows:await upstream.json(),labelField:source[2]};
-    }catch(_){return {source:source[0],rows:[],unavailable:true};}
-  }));
-  const events=[];
-  const unavailable=[];
-  for(const result of results){
-    if(result.unavailable){unavailable.push(result.source);continue;}
-    for(const row of result.rows||[]){
-      const label=result.labelField?cleanSiteText(row[result.labelField],160):'';
-      const requestType=result.source==='Customer request'?cleanSiteText(row.request_type,60):'';
-      const status=result.source==='Customer request'||result.source.endsWith('report')?cleanSiteText(row.status,40):'';
-      events.push({type:result.source,label:label||requestType||status||result.source,created_at:row.created_at||null});
-    }
-  }
-  events.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
-  jsonResponse(response,200,{events:events.slice(0,200),unavailable});
-  return true;
-}
-
 const SITE_PAGE_SLUGS = ['home','about','advertise','airbag-crash-clear','announcements','car-electrical-diagnostics','contact','dtc-search','ecu-family-identification-guide','ecu-fault-code-diagnosis','ecu-file-identification-original-backup','ecu-file-services','forum','guides','hyundai-i20-ecu-identification-diagnostics','international-ecu-file-support','membership','privacy','store','terms','vehicle-ecu-wiring-diagnostic-guide','workshops'];
 const SITE_PAGE_CONTENT_LIMITS = {meta_title:70,meta_description:180,hero_heading:160,hero_highlight:160,hero_intro:1000};
 function sanitizeSitePageContent(value){
@@ -2507,7 +2465,6 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/site-content') return handlePublicSiteContent(request, response);
   if (url.pathname === '/api/software-products') return handlePublicSoftwareProducts(request, response);
   if (url.pathname === '/api/admin/software-products') return handleAdminSoftwareProducts(request, response);
-  if (url.pathname === '/api/admin/member-activity') return handleAdminMemberActivity(request, response);
   if (url.pathname === '/api/site-page-content') return handlePublicSitePageContent(request, response, url);
   if (url.pathname === '/api/admin/site-page-content') return handleAdminSitePageContent(request, response);
   if (url.pathname === '/api/admin/users') return handleAdminUsers(request, response);
