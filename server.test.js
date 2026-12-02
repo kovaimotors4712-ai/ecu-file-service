@@ -2615,46 +2615,6 @@ test('public forum does not request or display editorial author labels', () => {
 });
 
 
-test('member presence uses authenticated server identity and keeps the table private', () => {
-  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
-  const auth = fs.readFileSync(path.join(__dirname,'auth.js'),'utf8');
-  const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
-  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201180000_member_presence.sql'),'utf8');
-  const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
-  const privacy = fs.readFileSync(path.join(__dirname,'privacy.html'),'utf8');
-  assert.match(server,/async function handleMemberPresence/);
-  assert.match(server,/const member=await requireCustomer\(request\)/);
-  assert.match(server,/const admin=await requireAdmin\(request\)/);
-  assert.match(server,/user_id:member\.id/);
-  assert.match(server,/session_id:sessionId/);
-  assert.match(server,/is_online:event==='heartbeat'/);
-  assert.match(server,/on_conflict=user_id,session_id/);
-  assert.match(server,/now-30\*86400000/);
-  assert.match(server,/lastMemberPresenceCleanupAt>=86400000/);
-  assert.match(privacy,/inactive for more than 30 days are automatically purged/);
-  assert.match(privacy,/random per-tab session identifier/);
-  assert.match(auth,/sessionStorage\.getItem\(key\)/);
-  assert.match(auth,/session_id: tabSessionId/);
-  assert.match(auth,/sendMemberPresence\('heartbeat'/);
-  assert.match(auth,/\['pointerdown','pointermove','keydown','touchstart','scroll','focus'\]/);
-  assert.match(auth,/document\.visibilityState === 'hidden'/);
-  assert.doesNotMatch(auth,/setInterval\(|memberPresenceTimer/);
-  assert.match(auth,/addEventListener\('pagehide'/);
-  assert.match(admin,/memberPresenceById/);
-  assert.match(migration,/primary key \(user_id, session_id\)/i);
-  assert.match(migration,/is_online boolean not null default true/i);
-  assert.match(verification,/presence_has_tab_session_id/);
-  assert.match(verification,/presence_has_online_flag/);
-  assert.match(migration,/enable row level security/i);
-  assert.match(migration,/revoke all on table public\.member_presence from anon, authenticated/i);
-  assert.match(migration,/grant all on table public\.member_presence to service_role/i);
-  assert.match(migration,/member_presence_preserve_first_seen/i);
-  assert.match(migration,/new\.first_seen_at := old\.first_seen_at/i);
-  assert.match(verification,/member_presence_preserve_first_seen/);
-  assert.doesNotMatch(migration,/inet|user_agent|device_fingerprint|page_path/i);
-});
-
-
 test('owner approval rules hold only new community content for manual review', () => {
   const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
@@ -2737,30 +2697,28 @@ test('Workshop registration does not require a public contact number and legacy 
 });
 
 
-test('Admin member activity history is owner-only and excludes private message bodies', () => {
+test('Admin member contribution history is owner-only and reads existing content without storing presence data', () => {
   const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
   assert.match(server,/async function handleAdminMemberActivity/);
-  assert.match(server,/const admin=await requireAdmin\(request\)/);
-  assert.match(server,/forum_topics\?select=id,title,created_at&author_id=eq\./);
-  assert.match(server,/forum_chat_messages\?select=id,created_at&author_id=eq\./);
+  assert.match(server,/const admin=await requireAdmin\\(request\\)/);
+  assert.match(server,/forum_topics\\?select=id,title,created_at&author_id=eq\\./);
+  assert.match(server,/forum_chat_messages\\?select=id,created_at&author_id=eq\\./);
   const activity = server.slice(server.indexOf('async function handleAdminMemberActivity'), server.indexOf('const SITE_PAGE_SLUGS'));
-  assert.match(activity,/supabaseRequest\(admin\.token,'rest\/v1\/'\+source\[1\]/);
-  assert.match(activity,/supabaseRequest\(serviceToken\(\),'rest\/v1\/member_presence/);
-  assert.match(server,/forum_customer_requests\?select=id,request_type,status,created_at&user_id=eq\./);
-  assert.doesNotMatch(server,/forum_chat_messages\?select=id,body/);
-  assert.doesNotMatch(server,/forum_customer_requests\?select=id,body/);
+  assert.match(activity,/supabaseRequest\\(admin\\.token,'rest\\/v1\\/'\\+source\\[1\\]/);
+  assert.match(server,/forum_customer_requests\\?select=id,request_type,status,created_at&user_id=eq\\./);
+  assert.doesNotMatch(server,/forum_chat_messages\\?select=id,body/);
+  assert.doesNotMatch(server,/forum_customer_requests\\?select=id,body/);
   assert.match(admin,/data-member-activity/);
-  assert.match(admin,/\/api\/admin\/member-activity\?userId=/);
+  assert.match(admin,/\\/api\\/admin\\/member-activity\\?userId=/);
+  assert.doesNotMatch(server,/member_presence|handleMemberPresence/);
+  assert.doesNotMatch(admin,/memberPresenceById|loadMemberPresence/);
 });
-
-
+ 
 test('owner-control verification SQL is read-only', () => {
   const sql = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
-  assert.match(sql,/member_presence/);
   assert.match(sql,/site_owner_content_policies/);
   assert.match(sql,/owner_policy_forum_topics/);
-  assert.match(sql,/member_presence_preserve_first_seen/);
   assert.match(sql,/forum_topics_insert_owner/);
   assert.match(sql,/workshop_reviews_owner_insert/);
   for (const privilege of ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) {
@@ -2826,4 +2784,13 @@ test('Workshop directory inline JavaScript parses and page text loader is served
   assert.ok(inlineScripts.length > 0);
   for (const source of inlineScripts) assert.doesNotThrow(() => new vm.Script(source));
   assert.match(server,/const publicFiles = new Set\([\s\S]*site-page-content\.js/);
+});
+
+
+test('member presence tracking is not included in this release', () => {
+  for (const file of ['auth.js','server.js','admin.js','privacy.html']) {
+    const source=fs.readFileSync(path.join(__dirname,file),'utf8');
+    assert.doesNotMatch(source,/member_presence|memberPresence|sendMemberPresence|efsi-presence-tab|member-presence/);
+  }
+  assert.equal(fs.existsSync(path.join(__dirname,'supabase/migrations/20261201180000_member_presence.sql')),false);
 });
