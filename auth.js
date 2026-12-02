@@ -113,67 +113,7 @@
   function formatINR(paise) { return new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', minimumFractionDigits:0, maximumFractionDigits:2 }).format(Number(paise || 0) / 100); }
   function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
 
-  let memberPresenceInFlight = false;
-  let lastMemberPresenceSentAt = 0;
-  let memberPresenceSessionId = null;
-  function getMemberPresenceSessionId() {
-    if (memberPresenceSessionId) return memberPresenceSessionId;
-    try {
-      const key = 'efsi-presence-tab';
-      let value = sessionStorage.getItem(key);
-      if (!value) { value = window.crypto.randomUUID(); sessionStorage.setItem(key, value); }
-      memberPresenceSessionId = value;
-      return value;
-    } catch (_) { return null; }
-  }
-  async function sendMemberPresence(eventName = 'heartbeat', keepalive = false, force = false) {
-    const now = Date.now();
-    if (memberPresenceInFlight || !session?.user?.id) return;
-    const tabSessionId = getMemberPresenceSessionId();
-    if (!tabSessionId) return;
-    if (!force && eventName === 'heartbeat' && now - lastMemberPresenceSentAt < 60000) return;
-    memberPresenceInFlight = true;
-    lastMemberPresenceSentAt = now;
-    try {
-      const token = await accessToken();
-      if (!token) return;
-      await fetch('/api/member-presence', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ event: eventName, session_id: tabSessionId }),
-        keepalive: Boolean(keepalive)
-      });
-    } catch (_) {
-      // Presence is informational and must never interrupt sign-in or customer workflows.
-    } finally {
-      memberPresenceInFlight = false;
-    }
-  }
-  function startMemberPresence() {
-    if (!session?.user?.id) return;
-    sendMemberPresence('heartbeat', false, true);
-  }
-  function stopMemberPresence(keepalive = false) {
-    sendMemberPresence('leave', keepalive, true);
-  }
-  function recordMemberActivity() {
-    if (document.visibilityState === 'hidden') return;
-    sendMemberPresence('heartbeat');
-  }
-  ['pointerdown','pointermove','keydown','touchstart','scroll','focus'].forEach(eventName => {
-    window.addEventListener(eventName, recordMemberActivity, { passive: true });
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') recordMemberActivity();
-  });
-  window.addEventListener('pagehide', () => {
-    if (session?.user?.id) sendMemberPresence('leave', true, true);
-  });
   function saveSession(next) {
-    const previousUserId = session?.user?.id;
-    if (previousUserId && (!next?.user?.id || next.user.id !== previousUserId)) {
-      stopMemberPresence(true);
-    }
     session = next;
     if (next) {
       const serialized = JSON.stringify(next);
@@ -261,7 +201,6 @@
     if (pendingPanel) pendingPanel.hidden = !signedIn;
     if (notificationPanel) notificationPanel.hidden = !signedIn;
     if (signedIn) {
-      startMemberPresence();
       loadCustomerNotifications();
       subscribeToOrders();
       if (dialog?.open) { loadCustomerOrders(); loadPendingCheckouts(); }
@@ -440,7 +379,7 @@
     supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, isConfigured: () => configured, getSession: () => session, getAuthEvent: () => authEvent, getAccessToken: accessToken, request, rest, upload, download,
     async signIn(email, password) { const result = await request('auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } }); saveSession(withExpiry(result)); return result; },
     async signUp(email, password) { const result = await request('auth/v1/signup', { method: 'POST', body: { email, password } }); if (result.access_token) saveSession(withExpiry(result)); return result; },
-    async signOut() { stopMemberPresence(true); try { if (session?.access_token) await request('auth/v1/logout', { method: 'POST' }); } finally { unsubscribeRealtime(); saveSession(null); } },
+    async signOut() { try { if (session?.access_token) await request('auth/v1/logout', { method: 'POST' }); } finally { unsubscribeRealtime(); saveSession(null); } },
     auth: {
       async updateUser(attributes) { return request('auth/v1/user', { method: 'PUT', body: attributes }); },
       async getUser() { return request('auth/v1/user'); },
@@ -457,7 +396,6 @@
     pageContentScript.dataset.sitePageContent = 'true';
     document.head.appendChild(pageContentScript);
   }
-  if (session?.user?.id) startMemberPresence();
 
   const dialog = document.querySelector('#account-dialog');
   if (!dialog) return;
