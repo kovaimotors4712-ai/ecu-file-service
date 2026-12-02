@@ -142,3 +142,37 @@ SELECT
       AND policyname='forum_categories_admin_update'
       AND cmd='UPDATE'
   ) AS admin_only_category_update_policy_exists;
+
+
+-- Verify the Admin Activity Log has no direct Data API privileges for anon
+-- or authenticated users, while the service role retains required access.
+SELECT
+  has_table_privilege('anon', 'public.community_admin_audit', 'SELECT') AS anon_can_read_audit,
+  has_table_privilege('anon', 'public.community_admin_audit', 'INSERT') AS anon_can_insert_audit,
+  has_table_privilege('anon', 'public.community_admin_audit', 'UPDATE') AS anon_can_update_audit,
+  has_table_privilege('anon', 'public.community_admin_audit', 'DELETE') AS anon_can_delete_audit,
+  has_table_privilege('anon', 'public.community_admin_audit', 'TRUNCATE') AS anon_can_truncate_audit,
+  has_table_privilege('anon', 'public.community_admin_audit', 'REFERENCES') AS anon_can_reference_audit,
+  has_table_privilege('anon', 'public.community_admin_audit', 'TRIGGER') AS anon_can_create_audit_trigger,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'SELECT') AS authenticated_can_read_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'INSERT') AS authenticated_can_insert_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'UPDATE') AS authenticated_can_update_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'DELETE') AS authenticated_can_delete_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'TRUNCATE') AS authenticated_can_truncate_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'REFERENCES') AS authenticated_can_reference_audit,
+  has_table_privilege('authenticated', 'public.community_admin_audit', 'TRIGGER') AS authenticated_can_create_audit_trigger,
+  has_table_privilege('service_role', 'public.community_admin_audit', 'SELECT') AS service_role_can_read_audit,
+  has_table_privilege('service_role', 'public.community_admin_audit', 'INSERT') AS service_role_can_insert_audit,
+  has_table_privilege('service_role', 'public.community_admin_audit', 'UPDATE') AS service_role_can_update_audit,
+  has_table_privilege('service_role', 'public.community_admin_audit', 'DELETE') AS service_role_can_delete_audit;
+
+-- Check both public API roles: intended directory fields are readable,
+-- while legacy workshop contact columns remain private.
+SELECT
+  role_name,
+  has_column_privilege(role_name, 'public.workshops', 'id', 'SELECT') AS can_read_directory_id,
+  has_column_privilege(role_name, 'public.workshops', 'name', 'SELECT') AS can_read_directory_name,
+  has_column_privilege(role_name, 'public.workshops', 'phone', 'SELECT') AS can_read_legacy_phone,
+  has_column_privilege(role_name, 'public.workshops', 'whatsapp', 'SELECT') AS can_read_legacy_whatsapp,
+  has_column_privilege(role_name, 'public.workshops', 'website_url', 'SELECT') AS can_read_legacy_website
+FROM (VALUES ('anon'::text), ('authenticated'::text)) AS roles(role_name);
