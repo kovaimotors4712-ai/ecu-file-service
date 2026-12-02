@@ -2701,14 +2701,14 @@ test('Admin member contribution history is owner-only and reads existing content
   const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
   assert.match(server,/async function handleAdminMemberActivity/);
-  assert.match(server,/const admin=await requireAdmin\\(request\\)/);
+  assert.ok(server.includes('const admin=await requireAdmin(request)'));
   assert.ok(server.includes('forum_topics?select=id,title,created_at&author_id=eq.'));
   assert.ok(server.includes('forum_chat_messages?select=id,created_at&author_id=eq.'));
   const activity = server.slice(server.indexOf('async function handleAdminMemberActivity'), server.indexOf('const SITE_PAGE_SLUGS'));
   assert.ok(activity.includes("supabaseRequest(admin.token,'rest/v1/'+source[1]"));
   assert.ok(server.includes('forum_customer_requests?select=id,request_type,status,created_at&user_id=eq.'));
-  assert.doesNotMatch(server,/forum_chat_messages\\?select=id,body/);
-  assert.doesNotMatch(server,/forum_customer_requests\\?select=id,body/);
+  assert.equal(server.includes('forum_chat_messages?select=id,body'),false);
+  assert.equal(server.includes('forum_customer_requests?select=id,body'),false);
   assert.match(admin,/data-member-activity/);
   assert.ok(admin.includes('/api/admin/member-activity?userId='));
   assert.doesNotMatch(server,/member_presence|handleMemberPresence/);
