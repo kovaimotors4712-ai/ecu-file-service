@@ -2763,6 +2763,14 @@ test('owner-control verification SQL is read-only', () => {
   assert.match(sql,/member_presence_preserve_first_seen/);
   assert.match(sql,/forum_topics_insert_owner/);
   assert.match(sql,/workshop_reviews_owner_insert/);
+  for (const privilege of ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) {
+    assert.ok(sql.includes("'anon', 'public.community_admin_audit', '" + privilege + "'"), 'anon audit ' + privilege + ' privilege check');
+    assert.ok(sql.includes("'authenticated', 'public.community_admin_audit', '" + privilege + "'"), 'authenticated audit ' + privilege + ' privilege check');
+  }
+  for (const column of ['phone','whatsapp','website_url']) {
+    assert.ok(sql.includes("'anon', 'public.workshops', '" + column + "', 'SELECT'"), 'anon cannot read workshop ' + column);
+    assert.ok(sql.includes("'authenticated', 'public.workshops', '" + column + "', 'SELECT'"), 'authenticated cannot read workshop ' + column);
+  }
   assert.doesNotMatch(sql,/^\s*(?:insert|update|delete|create|alter|drop|grant|revoke|truncate)\b/im);
 });
 
