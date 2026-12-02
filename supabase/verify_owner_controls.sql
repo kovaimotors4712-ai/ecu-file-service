@@ -169,10 +169,13 @@ SELECT
 -- Check both public API roles: intended directory fields are readable,
 -- while legacy workshop contact columns remain private.
 SELECT
-  role_name,
-  has_column_privilege(role_name, 'public.workshops', 'id', 'SELECT') AS can_read_directory_id,
-  has_column_privilege(role_name, 'public.workshops', 'name', 'SELECT') AS can_read_directory_name,
-  has_column_privilege(role_name, 'public.workshops', 'phone', 'SELECT') AS can_read_legacy_phone,
-  has_column_privilege(role_name, 'public.workshops', 'whatsapp', 'SELECT') AS can_read_legacy_whatsapp,
-  has_column_privilege(role_name, 'public.workshops', 'website_url', 'SELECT') AS can_read_legacy_website
-FROM (VALUES ('anon'::text), ('authenticated'::text)) AS roles(role_name);
+  has_column_privilege('anon', 'public.workshops', 'id', 'SELECT') AS anon_can_read_directory_id,
+  has_column_privilege('anon', 'public.workshops', 'name', 'SELECT') AS anon_can_read_directory_name,
+  has_column_privilege('anon', 'public.workshops', 'phone', 'SELECT') AS anon_can_read_legacy_phone,
+  has_column_privilege('anon', 'public.workshops', 'whatsapp', 'SELECT') AS anon_can_read_legacy_whatsapp,
+  has_column_privilege('anon', 'public.workshops', 'website_url', 'SELECT') AS anon_can_read_legacy_website,
+  has_column_privilege('authenticated', 'public.workshops', 'id', 'SELECT') AS authenticated_can_read_directory_id,
+  has_column_privilege('authenticated', 'public.workshops', 'name', 'SELECT') AS authenticated_can_read_directory_name,
+  has_column_privilege('authenticated', 'public.workshops', 'phone', 'SELECT') AS authenticated_can_read_legacy_phone,
+  has_column_privilege('authenticated', 'public.workshops', 'whatsapp', 'SELECT') AS authenticated_can_read_legacy_whatsapp,
+  has_column_privilege('authenticated', 'public.workshops', 'website_url', 'SELECT') AS authenticated_can_read_legacy_website;
