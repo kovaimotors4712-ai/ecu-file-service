@@ -131,7 +131,10 @@ SELECT
 
 -- Verify Admin-only Forum category edits.
 SELECT
-  has_table_privilege('authenticated', 'public.forum_categories', 'UPDATE') AS authenticated_has_category_update_privilege,
+  has_table_privilege('authenticated', 'public.forum_categories', 'UPDATE') AS authenticated_has_table_level_category_update_privilege,
+  (has_column_privilege('authenticated', 'public.forum_categories', 'title', 'UPDATE')
+    AND has_column_privilege('authenticated', 'public.forum_categories', 'description', 'UPDATE')
+    AND has_column_privilege('authenticated', 'public.forum_categories', 'is_active', 'UPDATE')) AS authenticated_can_update_category_fields,
   EXISTS (
     SELECT 1 FROM pg_policies
     WHERE schemaname='public'
