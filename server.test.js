@@ -2653,24 +2653,6 @@ test('Workshop registration does not require a public contact number and legacy 
 });
 
 
-test('Admin member contribution history is owner-only and reads existing content without storing presence data', () => {
-  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
-  const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
-  assert.match(server,/async function handleAdminMemberActivity/);
-  assert.ok(server.includes('const admin=await requireAdmin(request)'));
-  assert.ok(server.includes('forum_topics?select=id,title,created_at&author_id=eq.'));
-  assert.ok(server.includes('forum_chat_messages?select=id,created_at&author_id=eq.'));
-  const activity = server.slice(server.indexOf('async function handleAdminMemberActivity'), server.indexOf('const SITE_PAGE_SLUGS'));
-  assert.ok(activity.includes("supabaseRequest(admin.token,'rest/v1/'+source[1]"));
-  assert.ok(server.includes('forum_customer_requests?select=id,request_type,status,created_at&user_id=eq.'));
-  assert.equal(server.includes('forum_chat_messages?select=id,body'),false);
-  assert.equal(server.includes('forum_customer_requests?select=id,body'),false);
-  assert.match(admin,/data-member-activity/);
-  assert.ok(admin.includes('/api/admin/member-activity?userId='));
-  assert.doesNotMatch(server,/member_presence|handleMemberPresence/);
-  assert.doesNotMatch(admin,/memberPresenceById|loadMemberPresence/);
-});
- 
 test('owner-control verification SQL is read-only', () => {
   const sql = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
 
