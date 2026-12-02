@@ -2685,6 +2685,7 @@ test('owner approval rules hold only new community content for manual review', (
   assert.equal((migration.match(/as \$\$\ndeclare/g)||[]).length,2);
   assert.equal((migration.match(/\n\$\$;\n/g)||[]).length,2);
   assert.match(migration,/grant update \(title, description, is_active\) on public\.forum_categories to authenticated/i);
+  assert.match(verification,/has_column_privilege\('authenticated', 'public\.forum_categories', 'title', 'UPDATE'\)/i);
   assert.match(migration,/create policy forum_categories_admin_update[\s\S]*auth\.jwt/i);
   assert.match(migration,/existing content is not changed/i);
   assert.match(migration,/function public\.apply_owner_hidden_content_policy\(\)[\s\S]*set search_path = ''/i);
