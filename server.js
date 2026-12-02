@@ -2617,6 +2617,8 @@ function createHttpServer() {
     response.setHeader('X-Frame-Options', 'DENY');
     response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     response.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    // Enable HSTS for the HTTPS site without imposing a policy on future subdomains.
+    response.setHeader('Strict-Transport-Security', 'max-age=31536000');
     const requestUrl = new URL(request.url, 'http://localhost');
     // Consolidate the duplicate homepage URL onto the canonical root URL.
     if (requestUrl.pathname === '/index.html' && (request.method === 'GET' || request.method === 'HEAD')) {
