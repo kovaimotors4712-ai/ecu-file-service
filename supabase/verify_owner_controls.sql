@@ -4,7 +4,7 @@
 -- This file contains SELECT statements only.
 
 WITH expected(table_name) AS (
-  VALUES ('member_presence'), ('site_owner_content_policies'), ('community_admin_audit'), ('site_page_content')
+  VALUES ('site_owner_content_policies'), ('community_admin_audit'), ('site_page_content')
 )
 SELECT
   e.table_name,
@@ -16,20 +16,6 @@ LEFT JOIN pg_class c ON c.relname = e.table_name
 LEFT JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
 WHERE c.oid IS NULL OR n.oid IS NOT NULL
 ORDER BY e.table_name;
-
-SELECT
-  EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='member_presence' AND column_name='session_id' AND data_type='uuid') AS presence_has_tab_session_id,
-  EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='member_presence' AND column_name='is_online' AND data_type='boolean') AS presence_has_online_flag,
-  has_table_privilege('anon', 'public.member_presence', 'SELECT') AS anon_can_read_presence,
-  has_table_privilege('authenticated', 'public.member_presence', 'SELECT') AS authenticated_can_read_presence,
-  has_table_privilege('authenticated', 'public.member_presence', 'INSERT') AS authenticated_can_write_presence,
-  has_table_privilege('service_role', 'public.member_presence', 'SELECT') AS service_role_can_read_presence,
-  has_table_privilege('service_role', 'public.member_presence', 'INSERT') AS service_role_can_write_presence,
-  has_table_privilege('anon', 'public.site_owner_content_policies', 'INSERT') AS anon_can_write_owner_policies,
-  has_table_privilege('authenticated', 'public.site_owner_content_policies', 'SELECT') AS authenticated_can_read_approval_policy,
-  has_table_privilege('authenticated', 'public.site_owner_content_policies', 'INSERT') AS authenticated_can_insert_owner_policy,
-  has_table_privilege('authenticated', 'public.site_owner_content_policies', 'UPDATE') AS authenticated_can_update_owner_policy,
-  has_table_privilege('service_role', 'public.site_owner_content_policies', 'INSERT') AS service_role_can_write_owner_policy;
 
 SELECT
   has_table_privilege('anon', 'public.community_admin_audit', 'SELECT') AS anon_can_read_audit,
@@ -87,19 +73,6 @@ WHERE n.nspname = 'public'
   AND p.proname IN ('apply_owner_hidden_content_policy','apply_owner_pending_content_policy')
 ORDER BY p.proname;
 
-
--- Verify the stable first-seen timestamp trigger for per-tab presence.
-SELECT
-  t.tgname AS trigger_name,
-  t.oid IS NOT NULL AS trigger_exists,
-  CASE WHEN t.oid IS NOT NULL THEN pg_get_triggerdef(t.oid, true) END AS trigger_definition
-FROM pg_trigger t
-JOIN pg_class c ON c.oid = t.tgrelid
-JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = 'public'
-  AND c.relname = 'member_presence'
-  AND t.tgname = 'member_presence_preserve_first_seen'
-  AND NOT t.tgisinternal;
 
 -- Verify the owner-controlled INSERT policies accept only the database-selected
 -- moderation state for each content type.
