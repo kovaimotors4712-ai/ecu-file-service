@@ -2284,62 +2284,6 @@ async function handleAdminUsers(request,response){
 }
 
 
-let lastMemberPresenceCleanupAt = 0;
-
-async function handleMemberPresence(request,response){
-  if(request.method==='POST'){
-    const member=await requireCustomer(request);
-    if(!member){jsonResponse(response,401,{error:'Sign in is required.'});return true;}
-    if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Member activity tracking is not configured.'});return true;}
-    try{
-      const body=await readJson(request,2000);
-      const event=String(body.event||'heartbeat');
-      const sessionId=String(body.session_id||'');
-      if(!['heartbeat','leave'].includes(event)||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)){jsonResponse(response,400,{error:'Invalid presence event or tab session.'});return true;}
-      const result=await supabaseRequest(serviceToken(),'rest/v1/member_presence?on_conflict=user_id,session_id',{
-        method:'POST',
-        body:{user_id:member.id,session_id:sessionId,last_seen_at:new Date().toISOString(),is_online:event==='heartbeat'},
-        prefer:'resolution=merge-duplicates,return=minimal',
-        timeoutMs:10000
-      });
-      if(!result.ok){console.warn('[member-presence] Presence update failed.',{status:result.status});jsonResponse(response,503,{error:'Member activity could not be updated.'});return true;}
-      // Bound storage growth: prune tab sessions inactive for more than 30 days at most once per process per day.
-      const now=Date.now();
-      if(now-lastMemberPresenceCleanupAt>=86400000){
-        lastMemberPresenceCleanupAt=now;
-        const cutoff=encodeURIComponent(new Date(now-30*86400000).toISOString());
-        try{
-          const cleanup=await supabaseRequest(serviceToken(),'rest/v1/member_presence?last_seen_at=lt.'+cutoff,{method:'DELETE',prefer:'return=minimal',timeoutMs:10000});
-          if(!cleanup.ok)console.warn('[member-presence] Stale-session cleanup failed.',{status:cleanup.status});
-        }catch(_){console.warn('[member-presence] Stale-session cleanup failed.');}
-      }
-      jsonResponse(response,200,{updated:true});
-    }catch(error){jsonResponse(response,error.statusCode||400,{error:error.message||'Member activity update failed.'});}
-    return true;
-  }
-  if(request.method==='GET'){
-    const admin=await requireAdmin(request);
-    if(!admin){jsonResponse(response,403,{error:'Administrator role is required.'});return true;}
-    if(!supabaseServiceRoleKey){jsonResponse(response,503,{error:'Member activity tracking is not configured.'});return true;}
-    try{
-      const result=await supabaseRequest(serviceToken(),'rest/v1/member_presence?select=user_id,first_seen_at,last_seen_at,is_online&order=last_seen_at.desc&limit=10000',{timeoutMs:12000});
-      if(!result.ok){jsonResponse(response,502,{error:'Member activity could not be loaded.'});return true;}
-      const rows=await result.json();
-      const grouped=new Map();
-      for(const row of Array.isArray(rows)?rows:[]){
-        const current=grouped.get(row.user_id);
-        if(!current){grouped.set(row.user_id,{user_id:row.user_id,first_seen_at:row.first_seen_at,last_seen_at:row.last_seen_at,is_online:Boolean(row.is_online&&row.last_seen_at&&Date.now()-new Date(row.last_seen_at).getTime()<=150000)});continue;}
-        if(row.first_seen_at&&(!current.first_seen_at||row.first_seen_at<current.first_seen_at))current.first_seen_at=row.first_seen_at;
-        if(row.last_seen_at&&(!current.last_seen_at||row.last_seen_at>current.last_seen_at))current.last_seen_at=row.last_seen_at;
-        current.is_online=current.is_online||Boolean(row.is_online&&row.last_seen_at&&Date.now()-new Date(row.last_seen_at).getTime()<=150000);
-      }
-      jsonResponse(response,200,{presence:Array.from(grouped.values())});
-    }catch(error){jsonResponse(response,502,{error:error.message||'Member activity could not be loaded.'});}
-    return true;
-  }
-  jsonResponse(response,405,{error:'Method Not Allowed'});return true;
-}
-
 async function handleAdminMemberActivity(request,response){
   if(request.method!=='GET'){jsonResponse(response,405,{error:'Method Not Allowed'});return true;}
   const admin=await requireAdmin(request);
@@ -2377,16 +2321,8 @@ async function handleAdminMemberActivity(request,response){
       events.push({type:result.source,label:label||requestType||status||result.source,created_at:row.created_at||null});
     }
   }
-  let presence=null;
-  try{
-    const p=await supabaseRequest(serviceToken(),'rest/v1/member_presence?select=first_seen_at,last_seen_at,is_online&user_id=eq.'+encodeURIComponent(userId)+'&order=last_seen_at.desc&limit=100',{timeoutMs:10000});
-    if(p.ok){
-      const sessions=await p.json();
-      if(sessions.length)presence={first_seen_at:sessions.reduce((v,row)=>!v||row.first_seen_at<v?row.first_seen_at:v,null),last_seen_at:sessions.reduce((v,row)=>!v||row.last_seen_at>v?row.last_seen_at:v,null),is_online:sessions.some(row=>row.is_online&&row.last_seen_at&&Date.now()-new Date(row.last_seen_at).getTime()<=150000)};
-    }
-  }catch(_){}
   events.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
-  jsonResponse(response,200,{events:events.slice(0,200),presence,unavailable});
+  jsonResponse(response,200,{events:events.slice(0,200),unavailable});
   return true;
 }
 
@@ -2604,7 +2540,6 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/site-content') return handlePublicSiteContent(request, response);
   if (url.pathname === '/api/software-products') return handlePublicSoftwareProducts(request, response);
   if (url.pathname === '/api/admin/software-products') return handleAdminSoftwareProducts(request, response);
-  if (url.pathname === '/api/member-presence' || url.pathname === '/api/admin/member-presence') return handleMemberPresence(request, response);
   if (url.pathname === '/api/admin/member-activity') return handleAdminMemberActivity(request, response);
   if (url.pathname === '/api/site-page-content') return handlePublicSitePageContent(request, response, url);
   if (url.pathname === '/api/admin/site-page-content') return handleAdminSitePageContent(request, response);
