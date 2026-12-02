@@ -358,3 +358,16 @@
 .admin-software-item-actions{display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap}.admin-software-item-actions .button{min-height:34px;padding:7px 9px!important;font-size:11px}
 .admin-software-pagination{display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap;margin:12px 0}
 @media(max-width:600px){.admin-software-form-details>#software-product-form{grid-template-columns:1fr!important;padding:11px}.admin-software-item{align-items:flex-start;flex-direction:column}.admin-software-item-main{width:100%}.admin-software-item-actions{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.admin-software-item-actions .button{width:100%;padding:8px 4px!important;font-size:10px}.admin-software-thumb{width:42px;height:42px;flex-basis:42px}.admin-software-search{align-items:stretch}.admin-software-search input{max-width:none}.admin-software-search .admin-message{font-size:10px}}
+
+
+/* Compact single-open admin workspace: reduce scrolling without changing service controls. */
+.admin-folder-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.admin-folder-shortcut{min-height:44px;padding:9px 11px;font-size:12px}
+.admin-folder-grid{gap:8px;margin-bottom:14px}
+.admin-folder>summary{min-height:48px;padding:12px 15px;font-size:13px}
+.admin-folder-content{padding:12px;gap:10px}
+.admin-folder-content>.pricing-settings{padding:14px}
+.admin-folder-content .pricing-settings h2{font-size:18px}
+.admin-folder-content .pricing-settings p{font-size:12px;line-height:1.55}
+@media(max-width:760px){.admin-folder-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-folder-shortcut{min-height:42px;padding:9px;font-size:11px}}
+@media(max-width:380px){.admin-folder-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
