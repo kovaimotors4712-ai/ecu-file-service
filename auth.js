@@ -114,6 +114,7 @@
   function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
 
   function saveSession(next) {
+    const previousUserId = session?.user?.id;
     session = next;
     if (next) {
       const serialized = JSON.stringify(next);
