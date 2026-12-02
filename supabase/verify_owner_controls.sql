@@ -128,3 +128,14 @@ SELECT
   has_column_privilege('anon', 'public.workshops', 'whatsapp', 'SELECT') AS anon_can_read_workshop_whatsapp,
   has_column_privilege('anon', 'public.workshops', 'website_url', 'SELECT') AS anon_can_read_workshop_website,
   (SELECT is_nullable = 'YES' FROM information_schema.columns WHERE table_schema='public' AND table_name='workshops' AND column_name='phone') AS workshop_phone_is_optional;
+
+-- Verify Admin-only Forum category edits.
+SELECT
+  has_table_privilege('authenticated', 'public.forum_categories', 'UPDATE') AS authenticated_has_category_update_privilege,
+  EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='public'
+      AND tablename='forum_categories'
+      AND policyname='forum_categories_admin_update'
+      AND cmd='UPDATE'
+  ) AS admin_only_category_update_policy_exists;
