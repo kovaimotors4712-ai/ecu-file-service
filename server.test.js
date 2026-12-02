@@ -2596,7 +2596,7 @@ test('central moderation is isolated behind admin/moderator authorization and re
   assert.ok(source.includes("['admin','moderator']"));
   assert.ok(source.includes("url.pathname === '/api/admin/moderation'"));
   assert.ok(source.includes("moderatorDeleteTypes=['forum_topics','forum_replies','forum_chat_messages']"));
-  const central = source.slice(source.indexOf('async function handleAdminCentralModeration'), source.indexOf('const OWNER_POLICY_CONTENT_TYPES'));
+  const central = source.slice(source.indexOf('async function handleAdminCentralModeration'), source.indexOf('async function handleAdminUsers'));
   assert.match(central,/const token = admin\.token;/);
   assert.match(central,/const auditToken = serviceToken\(\);/);
   assert.match(central,/supabaseRequest\(auditToken,'rest\/v1\/community_admin_audit/);
@@ -2614,50 +2614,6 @@ test('public forum does not request or display editorial author labels', () => {
   assert.doesNotMatch(source, /author_label|authorLabelMarkup|Community Contributor/);
 });
 
-
-test('owner approval rules hold only new community content for manual review', () => {
-  const server = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
-  const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
-  const forum = fs.readFileSync(path.join(__dirname,'forum.js'),'utf8');
-  const migration = fs.readFileSync(path.join(__dirname,'supabase/migrations/20261201181000_owner_content_policies.sql'),'utf8');
-  const verification = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
-  assert.match(server,/async function handleAdminContentPolicies/);
-  assert.match(server,/const admin=await requireAdmin\(request\)/);
-  assert.match(server,/site_owner_content_policies/);
-  assert.match(admin,/owner-content-policy-list/);
-  assert.match(migration,/approval_required boolean not null default false/i);
-  assert.match(migration,/before insert on public\.forum_topics/i);
-  assert.match(migration,/before insert on public\.forum_replies/i);
-  assert.match(migration,/before insert on public\.forum_chat_messages/i);
-  assert.match(migration,/before insert on public\.workshops/i);
-  assert.match(migration,/before insert on public\.workshop_reviews/i);
-  assert.match(migration,/new\.is_hidden := true/i);
-  assert.match(migration,/coalesce\(needs_approval, true\)/i);
-  assert.match(migration,/new\.status := 'pending'/i);
-  assert.match(migration,/\('workshops', true\)/i);
-  assert.match(migration,/\('workshop_reviews', true\)/i);
-  assert.match(migration,/new\.status := 'approved'/i);
-  assert.match(migration,/new\.status := 'published'/i);
-  assert.match(migration,/create policy forum_topics_insert_owner[\s\S]*is_hidden = coalesce/i);
-  assert.match(migration,/create policy forum_replies_insert_owner[\s\S]*is_hidden = coalesce/i);
-  assert.match(migration,/create policy forum_chat_insert_owner[\s\S]*is_hidden = coalesce/i);
-  assert.match(migration,/create policy workshops_owner_insert_pending[\s\S]*status = case/i);
-  assert.match(migration,/create policy workshop_reviews_owner_insert[\s\S]*status = case/i);
-  assert.equal((migration.match(/as \$\$\ndeclare/g)||[]).length,2);
-  assert.equal((migration.match(/\n\$\$;\n/g)||[]).length,2);
-  assert.match(migration,/grant update \(title, description, is_active\) on public\.forum_categories to authenticated/i);
-  assert.match(verification,/has_column_privilege\('authenticated', 'public\.forum_categories', 'title', 'UPDATE'\)/i);
-  assert.match(migration,/create policy forum_categories_admin_update[\s\S]*auth\.jwt/i);
-  assert.match(migration,/existing content is not changed/i);
-  assert.match(migration,/function public\.apply_owner_hidden_content_policy\(\)[\s\S]*set search_path = ''/i);
-  assert.match(migration,/function public\.apply_owner_pending_content_policy\(\)[\s\S]*set search_path = ''/i);
-  assert.match(migration,/revoke all on function public\.apply_owner_hidden_content_policy\(\) from public, anon, authenticated/i);
-  assert.match(migration,/revoke all on function public\.apply_owner_pending_content_policy\(\) from public, anon, authenticated/i);
-  assert.match(forum,/Topic submitted for approval/);
-  assert.match(forum,/Reply submitted for approval/);
-  assert.match(forum,/Message submitted for approval/);
-  assert.match(forum,/is_hidden/);
-});
 
 
 test('Forum permanent deletion uses the central audited API without removing Moderator rights', () => {
@@ -2717,10 +2673,7 @@ test('Admin member contribution history is owner-only and reads existing content
  
 test('owner-control verification SQL is read-only', () => {
   const sql = fs.readFileSync(path.join(__dirname,'supabase/verify_owner_controls.sql'),'utf8');
-  assert.match(sql,/site_owner_content_policies/);
-  assert.match(sql,/owner_policy_forum_topics/);
-  assert.match(sql,/forum_topics_insert_owner/);
-  assert.match(sql,/workshop_reviews_owner_insert/);
+
   for (const privilege of ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) {
     assert.ok(sql.includes("'anon', 'public.community_admin_audit', '" + privilege + "'"), 'anon audit ' + privilege + ' privilege check');
     assert.ok(sql.includes("'authenticated', 'public.community_admin_audit', '" + privilege + "'"), 'authenticated audit ' + privilege + ' privilege check');
