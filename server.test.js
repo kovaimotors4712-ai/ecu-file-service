@@ -2729,3 +2729,26 @@ test('member presence tracking is not included in this release', () => {
   }
   assert.equal(fs.existsSync(path.join(__dirname,'supabase/migrations/20261201180000_member_presence.sql')),false);
 });
+
+test('admin read APIs deny anonymous and ordinary member sessions', async () => {
+  const protectedReadRoutes = [
+    '/api/admin/software-products',
+    '/api/admin/site-page-content',
+    '/api/admin/users',
+    '/api/admin/moderation',
+    '/api/admin/advertising/quotes',
+    '/api/admin/site-settings',
+    '/api/admin/site-content',
+    '/api/admin/advertising/inquiries',
+    '/api/admin/orders/messages',
+    '/api/admin/orders/messages/unread'
+  ];
+
+  for (const route of protectedReadRoutes) {
+    const anonymous = await call(route);
+    assert.equal(anonymous.response.status, 403, `anonymous request was not denied for ${route}`);
+
+    const member = await call(route, { token: tokens.customer });
+    assert.equal(member.response.status, 403, `ordinary member request was not denied for ${route}`);
+  }
+});
