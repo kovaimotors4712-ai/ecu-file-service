@@ -333,7 +333,7 @@
     $('#forum-thread-title').textContent = topic.title;
     const category = categories.find(function (item) { return item.id === topic.category_id; });
     $('#forum-thread-category').textContent = category ? category.title : 'Workshop discussion';
-    $('#forum-thread-meta').textContent = 'By ' + displayNameFor(topic.author_id, topicList._profiles || {}, topic) +  + ' · ' + formatDate(topic.created_at) + (topic.is_pinned ? ' · Pinned' : '') + (topic.is_hidden ? ' · Awaiting approval' : '');
+    $('#forum-thread-meta').textContent = 'By ' + displayNameFor(topic.author_id, topicList._profiles || {}, topic) + ' · ' + formatDate(topic.created_at) + (topic.is_pinned ? ' · Pinned' : '') + (topic.is_hidden ? ' · Awaiting approval' : '');
     $('#forum-thread-body').textContent = topic.body;
     $('#forum-thread-category').textContent = (category ? category.title : 'Workshop discussion') + (topic.accepted_reply_id ? ' · SOLVED' : '');
     $('#forum-report-topic').hidden = !user;
