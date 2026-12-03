@@ -154,11 +154,17 @@
     const data = new FormData(form);
     const category = String(data.get('category') || 'ECU');
     const isEcu = category === 'ECU';
+    const serviceValues = data.getAll('service');
+    const selectedServices = serviceValues.filter(service => service !== 'Stage Tuning');
+    if (serviceValues.includes('Stage Tuning')) {
+      const stageLevel = String(data.get('stageTuningLevel') || '').trim();
+      selectedServices.push(stageLevel ? 'Stage Tuning — ' + stageLevel : 'Stage Tuning');
+    }
     return {
       category,
       vehicleBrand: String(data.get('brand') || '').trim(), vehicleType: String(data.get('vehicleType') || '').trim(), vehicleModel: String(data.get('vehicleModel') || '').trim(), vehicleYear: String(data.get('year') || '').trim(),
       ecuManufacturer: isEcu ? String(data.get('ecuManufacturer') || '').trim() : '', ecuModel: isEcu ? String(data.get('ecuModel') || '').trim() : '', readingTool: isEcu ? String(data.get('readingTool') || '').trim() : '',
-      selectedServices: data.getAll('service'), moduleDetails: category === 'AIRBAG' ? String(data.get('moduleDetails') || '').trim() : '', notes: String(data.get('notes') || '').trim(), contactName: String(data.get('name') || '').trim(), contactPhone: String(data.get('phone') || '').trim(), contactEmail: String(data.get('email') || '').trim()
+      selectedServices, moduleDetails: category === 'AIRBAG' ? String(data.get('moduleDetails') || '').trim() : '', notes: String(data.get('notes') || '').trim(), contactName: String(data.get('name') || '').trim(), contactPhone: String(data.get('phone') || '').trim(), contactEmail: String(data.get('email') || '').trim()
     };
   }
 
@@ -181,6 +187,7 @@
         if (file && (!allowedPhotoTypes.has(file.type) || file.size < 1 || file.size > maxAirbagPhotoBytes)) { setError(index, `The airbag ${label} must be a JPG, PNG or WEBP image up to 10 MB.`); return false; }
       }
     }
+    if (index === 3 && values.selectedServices.includes('Stage Tuning')) { setError(index, 'Choose a Stage Tuning option before continuing.'); return false; }
     if (index === 3 && !values.selectedServices.length) { setError(index, 'Select at least one file service.'); return false; }
     if (index === 4) {
       if (!fileInput.files[0] && !fileStagedInStorage) { setError(index, 'Select your original file before continuing.'); return false; }
@@ -198,6 +205,19 @@
     return true;
   }
 
+  function updateStageTuningFields() {
+    const toggle = document.querySelector('#stage-tuning-toggle');
+    const panel = document.querySelector('#stage-tuning-panel');
+    const level = document.querySelector('#stage-tuning-level');
+    const enabled = Boolean(toggle && toggle.checked && !toggle.disabled);
+    if (panel) panel.hidden = !enabled;
+    if (level) {
+      level.disabled = !enabled;
+      level.required = enabled;
+      if (!enabled) level.value = '';
+    }
+  }
+
   function applyCategoryFields() {
     const category = String(new FormData(form).get('category') || 'ECU');
     const ecu = category === 'ECU';
@@ -207,6 +227,7 @@
     if (tool) { tool.hidden = !ecu; const select = tool.querySelector('select'); if (select) { select.disabled = !ecu; if (!ecu) select.value = ''; } }
     document.querySelectorAll('.airbag-only').forEach(el => { el.hidden = !airbag; el.querySelectorAll('input,select,textarea').forEach(control => { control.disabled = !airbag; if (!airbag) control.value = ''; }); });
     document.querySelectorAll('.ecu-service-option').forEach(el => { el.hidden = airbag; const input = el.querySelector('input'); if (input) { input.disabled = airbag; if (airbag) input.checked = false; } });
+    updateStageTuningFields();
     const crash = document.querySelector('.airbag-service-option');
     if (crash) { crash.hidden = !airbag; const input = crash.querySelector('input'); if (input) { input.disabled = !airbag; if (!airbag) input.checked = false; } }
     document.querySelectorAll('.airbag-review').forEach(el => { el.hidden = !airbag; });
@@ -278,6 +299,8 @@
   brandInput.addEventListener('change',()=>{pendingCheckoutAttemptId=null;renderModelSuggestions();});
   document.querySelectorAll('input[name="category"]').forEach(radio=>radio.addEventListener('change',()=>{document.querySelectorAll('.choice-card').forEach(card=>card.classList.toggle('selected',card.querySelector('input')?.checked));fileStagedInStorage=false;activeIntent=null;pendingCheckoutAttemptId=null;originalFileSha256='';updateSummary();}));
   document.querySelectorAll('input[name="service"],#vehicle-type,#vehicle-model,#vehicle-year,#ecu-maker,#ecu-model,#reading-tool,#customer-name,#customer-phone,#customer-email,#request-notes,#airbag-module-details').forEach(el=>el.addEventListener('input',()=>{pendingCheckoutAttemptId=null;updateSummary();}));
+  document.querySelector('#stage-tuning-toggle')?.addEventListener('change',()=>{pendingCheckoutAttemptId=null;updateSummary();});
+  document.querySelector('#stage-tuning-level')?.addEventListener('change',()=>{pendingCheckoutAttemptId=null;updateSummary();});
   const readWriteGuideLink = document.querySelector('#ecu-read-write-guide');
   readWriteGuideLink?.addEventListener('click', () => {
     const searchTerms = [
@@ -413,7 +436,12 @@
     for(const [keys,id] of fields){const el=document.getElementById(id);if(el)el.value=String(keys.map(key=>req[key]).find(value=>value!==undefined&&value!==null)??'');}
     document.querySelectorAll('input[name="category"]').forEach(r=>r.checked=r.value===req.category);
     document.querySelectorAll('.choice-card').forEach(card=>card.classList.toggle('selected',card.querySelector('input')?.checked));
-    document.querySelectorAll('input[name="service"]').forEach(cb=>cb.checked=(req.selectedServices||[]).includes(cb.value));
+    const savedServices = Array.isArray(req.selectedServices) ? req.selectedServices : [];
+    document.querySelectorAll('input[name="service"]').forEach(cb=>cb.checked=savedServices.includes(cb.value)||(cb.value==='Stage Tuning'&&savedServices.some(service=>String(service).startsWith('Stage Tuning — '))));
+    const savedStage = savedServices.find(service=>String(service).startsWith('Stage Tuning — '));
+    const stageLevel = document.querySelector('#stage-tuning-level');
+    if (stageLevel) stageLevel.value = savedStage ? String(savedStage).slice('Stage Tuning — '.length) : '';
+    updateStageTuningFields();
     fileStagedInStorage=true;
     originalFileSha256=intent.original_sha256||'';
     paymentRecoveryRequired=Boolean(intent.payment_provider&&intent.provider_order_id);
