@@ -287,7 +287,7 @@ function safeEqualHex(left, right) {
 
 function normalizePaymentRequest(value) {
   const allowedCategories = ['ECU', 'AIRBAG']; // Dashboard remains readable for historical orders, but is not offered for new orders.
-  const allowedEcuServices = ['DTC OFF', 'DPF OFF', 'AdBlue / SCR OFF', 'EGR OFF', 'O2 Remove', 'EVAP OFF', 'Decat', 'IMMO OFF', 'Speed Limit', 'Custom Request'];
+  const allowedEcuServices = ['DTC OFF', 'DPF OFF', 'AdBlue / SCR OFF', 'EGR OFF', 'O2 Remove', 'EVAP OFF', 'Decat', 'IMMO OFF', 'Speed Limit', 'Stage Tuning', 'Custom Request'];
   const clean = item => typeof item === 'string' ? item.trim() : '';
   const category = clean(value?.category);
   const services = Array.isArray(value?.selectedServices) ? [...new Set(value.selectedServices.filter(item => typeof item === 'string'))] : [];
