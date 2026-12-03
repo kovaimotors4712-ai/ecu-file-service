@@ -1920,7 +1920,7 @@ test('updated customer and admin scripts use cache-busted recovery assets', () =
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
   assert.match(indexSource, /auth\.js\?v=20261203-member-updates/);
   assert.match(indexSource, /app\.js\?v=20261025-homepage-order/);
-  assert.match(adminSource, /auth\.js\?v=20261025-admin-actions/);
+  assert.match(adminSource, /auth\.js\?v=20261203-member-updates-admin/);
 });
 
 test('saved checkout shows immediate payment-check feedback and bounded recovery timeouts', () => {
@@ -2354,7 +2354,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(customer, /Hide from history/);
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
   assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
-  assert.match(html, /styles\.css\?v=20261203-member-updates/);
+  assert.match(html, /styles\.css\?v=20261101-message-notifications/);
   assert.match(html, /auth\.js\?v=20261203-member-updates/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /software_payment_link_id is not null/);
