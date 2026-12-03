@@ -330,6 +330,7 @@
     const local = card?.querySelector('.admin-message');
     const file = fileInput?.files?.[0];
     const order = orders.find(function(o){return o.id===id;});
+    const hadProcessedFile = Array.isArray(order?.order_files) && order.order_files.some(function(item){return item.kind==='processed';});
     const userId = order?.customer_id;
     const session = backend.getSession();
 
@@ -365,7 +366,18 @@
         }
       });
       if (!inserted) throw new Error('The processed file could not be registered.');
-      if (local) local.textContent = 'Processed file uploaded and linked successfully.';
+      try {
+        const notificationToken = await backend.getAccessToken();
+        const notificationResponse = await fetch('/api/admin/orders/processed-file-notification', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer '+notificationToken },
+          body: JSON.stringify({ orderId: id, isReplacement: hadProcessedFile })
+        });
+        if (!notificationResponse.ok) console.warn('Processed file was uploaded, but the member notification could not be saved.');
+      } catch (notificationError) {
+        console.warn('Processed file was uploaded, but its member notification request failed:', notificationError.message);
+      }
+      if (local) local.textContent = 'Processed file uploaded and linked successfully. Member notification sent when available.';
       await loadOrders();
     } catch (error) {
       if (local) {
