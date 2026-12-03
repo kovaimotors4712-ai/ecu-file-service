@@ -2530,7 +2530,9 @@ test('ECU service landing links preselect the matching request service', () => {
   assert.match(servicePage, /service=DPF%20OFF#order/);
   assert.match(servicePage, /service=AdBlue%20%2F%20SCR%20OFF#order/);
   assert.match(servicePage, /service=DTC%20OFF#order/);
-  assert.match(homePage, /allowedServices = \['DTC OFF', 'DPF OFF', 'AdBlue \/ SCR OFF'\]/);
+  assert.match(servicePage, /ECU Stage Tuning/);
+  assert.match(homePage, /allowedServices = \['DTC OFF', 'DPF OFF', 'AdBlue \/ SCR OFF', 'Stage 1 Tuning'/);
+  assert.match(homePage, /tuningSelect\.value = requestedService/);
   assert.match(homePage, /serviceInput\.checked = true/);
   assert.match(homePage, /serviceInput\.dispatchEvent\(new Event\('input'/);
 });
