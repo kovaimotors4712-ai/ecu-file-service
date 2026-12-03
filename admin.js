@@ -756,7 +756,8 @@
   }
   function updateAdminFolderBadges() {
     const pendingOrders=orders.filter(function(o){return ['New','File Review','Processing','Payment Pending'].includes(o.status)||o.payment_status==='PENDING';}).length;
-    const openRequests=adminRequestRows.filter(function(r){return ['open','in_review','waiting_for_customer'].includes(r.status||'open');}).length;
+    const openRequests=adminRequestRows.filter(function(r){return r.request_type!=='software_requirement'&&!r.software_product_id&&r.software_status==null&&['open','in_review','waiting_for_customer'].includes(r.status||'open');}).length;
+    const openSoftwareRequests=adminRequestRows.filter(function(r){return (r.request_type==='software_requirement'||Boolean(r.software_product_id)||r.software_status!=null)&&!['resolved','closed'].includes(String(r.status||'').toLowerCase())&&!['delivered','cancelled'].includes(String(r.software_status||'').toLowerCase());}).length;
     const adItems=document.querySelectorAll('#advertising-inquiry-list .admin-order-card').length;
     const softwareItems=typeof softwareProductItems!=='undefined'&&Array.isArray(softwareProductItems)?softwareProductItems.length:document.querySelectorAll('#software-product-list .admin-order-card').length;
     const unreadMessages=Array.isArray(adminUnreadMessages)?adminUnreadMessages:[];
@@ -764,7 +765,8 @@
     setFolderBadge('advertising',adItems);
     setFolderBadge('software',softwareItems);
     setFolderBadge('requirements',openRequests);
-    setFolderBadge('notifications',pendingOrders+adItems+openRequests+unreadMessages.length);
+    setFolderBadge('softwareOrders',openSoftwareRequests);
+    setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests+unreadMessages.length);
     const list=document.querySelector('#admin-notifications-list');
     if(!list)return;
     list.replaceChildren();
@@ -789,7 +791,7 @@
       });
       list.append(group);
     }
-    [['orders','Customer orders awaiting work',pendingOrders],['advertising','Advertising enquiries to review',adItems],['requirements','Open customer requirements',openRequests]].forEach(function(entry){
+    [['orders','Customer orders awaiting work',pendingOrders],['advertising','Advertising enquiries to review',adItems],['requirements','Open customer requirements',openRequests],['softwareOrders','Software orders to review',openSoftwareRequests]].forEach(function(entry){
       const row=document.createElement('button');
       row.type='button';
       row.className='admin-notification-row';
@@ -804,7 +806,7 @@
       });
       list.append(row);
     });
-    if(!pendingOrders&&!adItems&&!openRequests&&!unreadMessages.length){
+    if(!pendingOrders&&!adItems&&!openRequests&&!openSoftwareRequests&&!unreadMessages.length){
       const empty=document.createElement('p');
       empty.className='muted';
       empty.textContent='No unread messages or pending work.';
@@ -835,6 +837,9 @@
     const requests=document.createElement('section');
     requests.className='pricing-settings admin-customer-requests';
     requests.innerHTML='<div><span class="form-kicker">CUSTOMER INBOX</span><h2>Customer requirements</h2><p>Private requests from customers. Only authorized administrators can review and reply.</p></div><p id="admin-customer-requests-message" class="admin-message" role="status">Loading customer requirements…</p><div id="admin-customer-requests-list" class="admin-order-list"></div>';
+    const softwareRequests=document.createElement('section');
+    softwareRequests.className='pricing-settings admin-customer-requests';
+    softwareRequests.innerHTML='<div><span class="form-kicker">SOFTWARE ORDERS</span><h2>Software orders</h2><p>Customer software requests, contact details, quotes, payment verification and delivery in one place.</p></div><div id="admin-software-orders-list" class="admin-order-list"></div>';
     const notifications=document.createElement('section');
     notifications.className='admin-notifications-panel';
     notifications.innerHTML='<span class="form-kicker">WORK QUEUE</span><h2>Notifications & pending work</h2><p>Counts summarize current pending queues. Open a folder to review the actual records.</p><div id="admin-notifications-list" class="admin-notifications-list"></div>';
@@ -843,6 +848,7 @@
       {key:'members',title:'Members & Access',nodes:[]},
       {key:'orders',title:'Orders',nodes:[]},
       {key:'requirements',title:'Customer Inbox',nodes:[requests]},
+      {key:'softwareOrders',title:'Software Orders',nodes:[softwareRequests]},
       {key:'software',title:'Software Store',nodes:[]},
       {key:'advertising',title:'Announcements',nodes:[]},
       {key:'forum',title:'Forum & Moderation',nodes:[]},
@@ -902,7 +908,7 @@
     updateAdminFolderBadges();
   }
   async function loadAdminCustomerRequests() {
-    const list=document.querySelector('#admin-customer-requests-list'),status=document.querySelector('#admin-customer-requests-message');if(!list||!status)return;
+    const list=document.querySelector('#admin-customer-requests-list'),softwareList=document.querySelector('#admin-software-orders-list'),status=document.querySelector('#admin-customer-requests-message');if(!list||!softwareList||!status)return;
     let archiveToggle=document.querySelector('#admin-customer-requests-archive-toggle');
     if(!archiveToggle){archiveToggle=document.createElement('button');archiveToggle.id='admin-customer-requests-archive-toggle';archiveToggle.type='button';archiveToggle.className='button button-ghost';list.parentElement.insertBefore(archiveToggle,list);archiveToggle.addEventListener('click',function(){showArchivedCustomerRequests=!showArchivedCustomerRequests;loadAdminCustomerRequests();});}
     archiveToggle.textContent=showArchivedCustomerRequests?'Show active requests':'Show archived requests';
@@ -910,16 +916,23 @@
     try{
       const archiveFilter=showArchivedCustomerRequests?'not.is.null':'is.null';
       const rows=await backend.rest(`forum_customer_requests?select=id,user_id,request_type,title,body,status,admin_reply,software_product_id,software_payment_link_id,software_status,quoted_price_paise,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,created_at,updated_at,admin_archived_at&admin_archived_at=${archiveFilter}&order=created_at.asc&limit=200`);
-      adminRequestRows=Array.isArray(rows)?rows:[];list.replaceChildren();
-      if(!adminRequestRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No customer requirements have been submitted yet.';list.append(empty);}
+      adminRequestRows=Array.isArray(rows)?rows:[];list.replaceChildren();softwareList.replaceChildren();
+      const generalRows=adminRequestRows.filter(row=>row.request_type!=='software_requirement'&&!row.software_product_id&&row.software_status==null);
+      const softwareRows=adminRequestRows.filter(row=>!generalRows.includes(row));
+      if(!generalRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No general customer requests.';list.append(empty);}
+      if(!softwareRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No software orders have been submitted yet.';softwareList.append(empty);}
       adminRequestRows.forEach(function(row){
+        const isSoftware=row.request_type==='software_requirement'||Boolean(row.software_product_id)||row.software_status!=null;
+        const targetList=isSoftware?softwareList:list;
         const card=document.createElement('article');card.className='admin-order-card admin-request-card';
         const type=document.createElement('span');type.className='form-kicker';type.textContent=({suggestion:'SUGGESTION / GENERAL',service_requirement:'SERVICE REQUIREMENT',feature_request:'WEBSITE FEATURE',software_requirement:'SOFTWARE REQUIREMENT',wiring_diagram:'WIRING DIAGRAM',issue:'CUSTOMER ISSUE',other:'OTHER'})[row.request_type]||'CUSTOMER REQUEST';
         const heading=document.createElement('h3');heading.textContent=row.title||'Customer request';if(['open','in_review'].includes(String(row.status||'open'))){const badge=document.createElement('span');badge.className='admin-folder-badge';badge.textContent='ACTION REQUIRED';badge.setAttribute('aria-label','Request needs admin review');card.append(badge);}
         const meta=document.createElement('p');meta.textContent='Request '+String(row.id||'').slice(0,8)+' · '+new Date(row.created_at).toLocaleString('en-IN')+' · '+String(row.status||'open').replace(/_/g,' ');
+        const customerUser=Array.isArray(memberUsers)?memberUsers.find(user=>user.id===row.user_id):null;
+        const customer=document.createElement('p');customer.className='admin-request-customer';customer.style.cssText='margin:6px 0;padding:9px 11px;border:1px solid #dce4df;border-radius:8px;background:#f7faf7;font-size:13px;overflow-wrap:anywhere';
+        customer.textContent='Customer: '+(customerUser?.email||'Member account details unavailable')+(row.user_id&&!customerUser?' · ID '+String(row.user_id).slice(0,8):'');
         const body=document.createElement('p');body.className='admin-request-body';body.textContent=row.body||'';
         const reply=document.createElement('textarea');reply.maxLength=4000;reply.rows=3;reply.className='admin-request-reply';reply.placeholder='Private reply to customer';reply.value=row.admin_reply||'';
-        const isSoftware=row.request_type==='software_requirement'||Boolean(row.software_product_id)||row.software_status!=null;
         const softwareFields=[];
         let softwareStatus, quotePrice, paymentLink, deliveryLink;
         if(isSoftware){
@@ -967,7 +980,17 @@
           }
         });
         save.addEventListener('click',async function(){save.disabled=true;status.textContent='Saving private reply…';status.classList.remove('admin-error');try{const patch={admin_reply:reply.value.trim(),status:statusSelect.value,updated_at:new Date().toISOString()};if(isSoftware){const priceText=String(quotePrice.value||'').trim();if(priceText&&!/^\d+(?:\.\d{1,2})?$/.test(priceText))throw new Error('Enter a valid quote price.');const toPaise=priceText?Math.round(Number(priceText)*100):null;for(const [label,value] of [['Payment link',paymentLink.value],['Delivery link',deliveryLink.value]])if(value){const url=new URL(value);if(url.protocol!=='https:')throw new Error(label+' must use HTTPS.');}if(softwareStatus.value==='paid'&&!['paid','delivered'].includes(String(row.software_status||'').toLowerCase()))throw new Error('Use Verify Razorpay payment to confirm the actual payment before marking this request Paid.');patch.software_status=softwareStatus.value;patch.quoted_price_paise=toPaise;patch.software_payment_link=paymentLink.value.trim()||null;patch.software_delivery_url=deliveryLink.value.trim()||null;if(['quoted','awaiting_payment','paid','delivered'].includes(softwareStatus.value)&&!(toPaise>0))throw new Error('Enter the confirmed software price before this status.');if(['awaiting_payment','paid','delivered'].includes(softwareStatus.value)&&!patch.software_payment_link)throw new Error('Add the payment link before this status.');if(softwareStatus.value==='delivered'&&!row.software_delivery_path)throw new Error('Upload a private software file before marking Delivered.');if(softwareStatus.value==='delivered'&&row.software_status!=='paid'&&row.software_status!=='delivered')throw new Error('Mark the request Paid only after verifying payment, then upload the private file.');patch.status=softwareStatus.value==='awaiting_payment'?'waiting_for_customer':softwareStatus.value==='delivered'?'resolved':softwareStatus.value==='cancelled'?'closed':softwareStatus.value==='requested'?'open':'in_review';}await backend.rest('forum_customer_requests?id=eq.'+encodeURIComponent(row.id),{method:'PATCH',body:patch,prefer:'return=minimal'});const auditOk=isSoftware?true:await recordAdminAuditEvent('customer_reply_status_saved',row.id);await loadAdminCustomerRequests();status.textContent='Private reply saved.';if(!auditOk){status.textContent+=' Activity log entry could not be recorded.';status.classList.add('admin-error');}}catch(error){status.textContent=error.message||'Could not save the reply.';status.classList.add('admin-error');}finally{save.disabled=false;}});
-        if(isSoftware){const workflow=document.createElement('div');workflow.className='admin-software-request-fields';workflow.style.cssText='display:grid;gap:10px;padding:12px;border:1px solid #dce4d8;background:#f6f8f2;margin:10px 0';const label=document.createElement('label');label.textContent='Software order status';label.append(softwareStatus);workflow.append(label,...softwareFields);card.append(workflow);}if(isSoftware){card.append(type,heading,meta,body,reply,save,archive,deleteRestriction,removeRequest);}else{card.append(type,heading,meta,body,reply,statusSelect,save,archive,deleteRestriction,removeRequest);}list.append(card);
+        if(isSoftware){
+          const workflow=document.createElement('div');workflow.className='admin-software-request-fields';workflow.style.cssText='display:grid;gap:10px;padding:12px;border:1px solid #dce4d8;background:#f6f8f2;margin:10px 0';
+          const label=document.createElement('label');label.textContent='Software order status';label.append(softwareStatus);workflow.append(label,...softwareFields);
+          const manage=document.createElement('details');manage.className='admin-software-order-manage';manage.style.cssText='margin-top:10px;border-top:1px solid #e1e7e2;padding-top:10px';
+          const manageSummary=document.createElement('summary');manageSummary.textContent='Manage quote, payment & delivery';manageSummary.style.cssText='cursor:pointer;font-weight:700;padding:8px 0';
+          manage.append(manageSummary,body,reply,workflow,save,archive,deleteRestriction,removeRequest);
+          card.append(type,heading,meta,customer,manage);
+        }else{
+          card.append(type,heading,meta,customer,body,reply,statusSelect,save,archive,deleteRestriction,removeRequest);
+        }
+        targetList.append(card);
       });
       updateAdminFolderBadges();
     }catch(error){adminRequestRows=[];list.replaceChildren();const empty=document.createElement('p');empty.className='admin-message admin-error';empty.textContent='Customer requests could not load. Apply the forum live desk migration after reviewing it, then refresh.';list.append(empty);status.textContent=error.message||'Request inbox unavailable.';status.classList.add('admin-error');updateAdminFolderBadges();}
