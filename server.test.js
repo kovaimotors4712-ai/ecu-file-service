@@ -2364,7 +2364,7 @@ test('message notifications and actionable admin summary are wired without chang
   assert.match(customer,/sender_type=eq\.admin&is_read=eq\.false/);
   assert.match(customer,/data-message-order-id/);
   assert.ok(admin.includes("adminUnreadMessages"));
-  assert.ok(admin.includes("setFolderBadge('notifications',pendingOrders+adItems+openRequests+unreadMessages.length)"));
+  assert.ok(admin.includes("setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests+unreadMessages.length)"));
   assert.ok(!admin.includes("setFolderBadge('messages'"));
   assert.ok(customer.includes("ordersSubscriptionPending"));
   assert.ok(customer.includes("account-notification-badge"));
