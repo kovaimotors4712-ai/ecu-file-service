@@ -708,6 +708,18 @@ test('identical file and vehicle submissions create independent checkout intents
   assert.equal(state.intents.size, 3);
 });
 
+test('checkout accepts supported ECU tuning profiles and rejects unknown profiles', async () => {
+  const stageOne = await createAndStageIntent({ selectedServices:['Stage 1 Tuning'] });
+  assert.deepEqual(stageOne.request.selectedServices, ['Stage 1 Tuning']);
+  const economy = await createAndStageIntent({ selectedServices:['Stage 1 Economy Tuning'] });
+  assert.deepEqual(economy.request.selectedServices, ['Stage 1 Economy Tuning']);
+  const invalidRequest = customerRequest().request;
+  invalidRequest.selectedServices = ['Stage 4 Tuning'];
+  const invalid = await call('/api/checkout/intents', { method:'POST', token:tokens.customer, body:{ request:invalidRequest, clientAttemptId:crypto.randomUUID() } });
+  assert.equal(invalid.response.status, 400);
+  assert.match(invalid.payload.error, /valid ECU file service/i);
+});
+
 async function paidRazorpayIntent(overrides = {}) {
   const created = await createAndStageIntent(overrides);
   const paymentOrder = await call('/api/payment/create-order', { method:'POST', token:tokens.customer, body:{ intentId:created.intentId } });
@@ -2352,7 +2364,7 @@ test('message notifications and actionable admin summary are wired without chang
   assert.match(customer,/sender_type=eq\.admin&is_read=eq\.false/);
   assert.match(customer,/data-message-order-id/);
   assert.ok(admin.includes("adminUnreadMessages"));
-  assert.ok(admin.includes("setFolderBadge('notifications',pendingOrders+adItems+openRequests+unreadMessages.length)"));
+  assert.ok(admin.includes("setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests+unreadMessages.length)"));
   assert.ok(!admin.includes("setFolderBadge('messages'"));
   assert.ok(customer.includes("ordersSubscriptionPending"));
   assert.ok(customer.includes("account-notification-badge"));
@@ -2512,13 +2524,36 @@ test('forum and airbag public pages include home-to-page breadcrumb structured d
 
 
 
+test('admin dashboard separates software orders and identifies the requesting member', () => {
+  const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  assert.match(admin, /key:'softwareOrders',title:'Software Orders'/);
+  assert.match(admin, /id="admin-software-orders-list"/);
+  assert.match(admin, /memberUsers\.find\(user=>user\.id===row\.user_id\)/);
+  assert.match(admin, /Customer: /);
+  assert.match(admin, /Manage quote, payment & delivery/);
+  assert.match(admin, /softwareRows\.sort\(\(a,b\)=>new Date\(b\.created_at/);
+  assert.ok(admin.includes('order=created_at.desc&limit=200'));
+});
+
+test('member account exposes private request history with an existing refresh workflow', () => {
+  const homePage = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(homePage, /id="customer-private-requests"/);
+  assert.match(homePage, /id="customer-private-request-list"/);
+  assert.match(homePage, /id="refresh-private-requests"/);
+  assert.match(auth, /loadCustomerPrivateRequests\(\); loadCustomerNotifications\(\)/);
+  assert.match(auth, /No private messages yet\. Software requests appear under Your orders\./);
+});
+
 test('ECU service landing links preselect the matching request service', () => {
   const servicePage = fs.readFileSync(path.join(__dirname, 'ecu-file-services.html'), 'utf8');
   const homePage = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   assert.match(servicePage, /service=DPF%20OFF#order/);
   assert.match(servicePage, /service=AdBlue%20%2F%20SCR%20OFF#order/);
   assert.match(servicePage, /service=DTC%20OFF#order/);
-  assert.match(homePage, /allowedServices = \['DTC OFF', 'DPF OFF', 'AdBlue \/ SCR OFF'\]/);
+  assert.match(servicePage, /ECU Stage Tuning/);
+  assert.match(homePage, /allowedServices = \['DTC OFF', 'DPF OFF', 'AdBlue \/ SCR OFF', 'Stage 1 Tuning'/);
+  assert.match(homePage, /tuningSelect\.value = requestedService/);
   assert.match(homePage, /serviceInput\.checked = true/);
   assert.match(homePage, /serviceInput\.dispatchEvent\(new Event\('input'/);
 });
