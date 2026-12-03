@@ -177,6 +177,8 @@
     const showEmailVerification = !signedIn && emailVerificationPending;
     const isAdmin = session?.user?.app_metadata?.role === 'admin';
     const adminShortcut = document.querySelector('.admin-shortcut');
+    const accountShortcuts = document.querySelector('#customer-account-shortcuts');
+    if (accountShortcuts) accountShortcuts.hidden = !signedIn;
     if (adminShortcut) adminShortcut.hidden = !isAdmin;
     const triggerLabel = trigger?.querySelector('#account-trigger-label');
     if (triggerLabel) triggerLabel.textContent = signedIn ? 'My account · Signed in' : 'My account';
@@ -204,7 +206,7 @@
     if (signedIn) {
       loadCustomerNotifications();
       subscribeToOrders();
-      if (dialog?.open) { loadCustomerOrders(); loadPendingCheckouts(); }
+      if (dialog?.open) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); }
       // Keep account notifications and realtime active while the customer browses the site.
     } else {
       const badge = document.querySelector('#account-notification-badge');
@@ -351,7 +353,7 @@
   }
   // Customer-private-request cards share the account's existing visual language.
   const privateRequestStyle=document.createElement('style');
-  privateRequestStyle.textContent='.customer-private-request-card{padding:13px;margin:8px 0;border:1px solid #dfe6da;background:#fff;color:#17201e}.customer-private-request-card h4{font-size:14px;margin:8px 0 5px}.customer-private-request-card p{font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;color:#45524a}.customer-private-request-card small{font-size:10px;color:#667269}.customer-private-request-reply{margin-top:10px;padding:10px;background:#edf4dd;border-left:3px solid #8aa83b;color:#17201e}.customer-private-request-reply strong{font-size:10px;letter-spacing:.06em}.customer-private-request-reply p{color:#17201e}';
+  privateRequestStyle.textContent='.customer-account-shortcuts{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 18px}.customer-account-shortcuts button{border:1px solid #dce4d8;background:#f4f7ef;color:#24352c;border-radius:5px;padding:8px 10px;font:600 11px var(--sans);cursor:pointer}.customer-account-shortcuts button:focus-visible{outline:2px solid #809d2b;outline-offset:2px}.customer-private-request-card{padding:13px;margin:8px 0;border:1px solid #dfe6da;background:#fff;color:#17201e}.customer-private-request-card h4{font-size:14px;margin:8px 0 5px}.customer-private-request-card p{font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;color:#45524a}.customer-private-request-card small{font-size:10px;color:#667269}.customer-private-request-reply{margin-top:10px;padding:10px;background:#edf4dd;border-left:3px solid #8aa83b;color:#17201e}.customer-private-request-reply strong{font-size:10px;letter-spacing:.06em}.customer-private-request-reply p{color:#17201e}';
   document.head.appendChild(privateRequestStyle);
 
   function withStatusTimeout(promise, milliseconds, timeoutMessage) {
@@ -434,7 +436,8 @@
   message.addEventListener('click', event => { if (event.target.closest('.email-verification-back')) showSignIn(''); });
   function showPasswordReset(text = '') { authTabs.hidden = true; form.hidden = true; resetForm.hidden = false; document.querySelector('.auth-reset').hidden = true; accountTitle.textContent = 'Set a new password'; accountIntro.textContent = 'Choose a new password for your customer account.'; message.textContent = text; if (!dialog.open) dialog.showModal(); document.querySelector('#auth-new-password').focus(); }
 
-  document.querySelector('#account-trigger').addEventListener('click', () => { dialog.showModal(); if (session?.user?.id) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerNotifications(); subscribeToOrders(); } });
+  document.querySelector('#account-trigger').addEventListener('click', () => { dialog.showModal(); if (session?.user?.id) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); loadCustomerNotifications(); subscribeToOrders(); } });
+  document.querySelector('#customer-account-shortcuts')?.addEventListener('click', event => { const button=event.target.closest('[data-account-jump]'); if(!button)return; const target=document.getElementById(button.dataset.accountJump); target?.scrollIntoView({block:'start',behavior:'smooth'}); });
   function openCustomerMessagesFromHash() {
     if (!['#account-messages','#check-your-messages'].includes(window.location.hash)) return;
     if (!dialog.open) dialog.showModal();
