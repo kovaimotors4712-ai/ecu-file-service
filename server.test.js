@@ -2865,3 +2865,16 @@ test('private Telegram admin alerts are server-side and do not require new Supab
   assert.match(auth, /ordersPanel\.hidden = !signedIn \|\| isAdmin/);
   assert.doesNotMatch(server, /create table.*telegram/i);
 });
+
+
+test('software request status updates appear in Updates and admin replies appear in Messages without new storage', () => {
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(auth, /forum_customer_requests\?select=id,title,software_status,updated_at,created_at&user_id=eq\./);
+  assert.match(auth, /software-update-item/);
+  assert.match(auth, /data-software-request-id/);
+  assert.match(auth, /SOFTWARE REQUEST REPLY/);
+  assert.match(auth, /item\.admin_reply/);
+  assert.match(auth, /View in My Orders/);
+  assert.match(auth, /customer-private-request-list/);
+  assert.doesNotMatch(auth, /forum_customer_request_messages/);
+});
