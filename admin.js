@@ -910,14 +910,18 @@
     try{
       const archiveFilter=showArchivedCustomerRequests?'not.is.null':'is.null';
       const rows=await backend.rest(`forum_customer_requests?select=id,user_id,request_type,title,body,status,admin_reply,software_product_id,software_payment_link_id,software_status,quoted_price_paise,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,created_at,updated_at,admin_archived_at&admin_archived_at=${archiveFilter}&order=created_at.asc&limit=200`);
-      adminRequestRows=Array.isArray(rows)?rows:[];list.replaceChildren();
+      adminRequestRows=Array.isArray(rows)?rows:[];
+      const profileIds=Array.from(new Set(adminRequestRows.map(row=>String(row.user_id||'')).filter(id=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))));
+      const customerProfiles={};
+      if(profileIds.length){try{const profiles=await backend.rest('forum_profiles?select=user_id,display_name&user_id=in.('+profileIds.join(',')+')');(Array.isArray(profiles)?profiles:[]).forEach(profile=>{if(profile.user_id)customerProfiles[profile.user_id]=profile.display_name||'';});}catch(_){}}
+      list.replaceChildren();
       if(!adminRequestRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No customer requirements have been submitted yet.';list.append(empty);}
       adminRequestRows.forEach(function(row){
         const card=document.createElement('article');card.className='admin-order-card admin-request-card';
         const type=document.createElement('span');type.className='form-kicker';type.textContent=({suggestion:'SUGGESTION / GENERAL',service_requirement:'SERVICE REQUIREMENT',feature_request:'WEBSITE FEATURE',software_requirement:'SOFTWARE REQUIREMENT',wiring_diagram:'WIRING DIAGRAM',issue:'CUSTOMER ISSUE',other:'OTHER'})[row.request_type]||'CUSTOMER REQUEST';
         const heading=document.createElement('h3');heading.textContent=row.title||'Customer request';if(['open','in_review'].includes(String(row.status||'open'))){const badge=document.createElement('span');badge.className='admin-folder-badge';badge.textContent='ACTION REQUIRED';badge.setAttribute('aria-label','Request needs admin review');card.append(badge);}
         const member=memberUsers.find(user=>String(user.id)===String(row.user_id));
-        const customerMeta=document.createElement('p');customerMeta.className='admin-request-customer';customerMeta.style.cssText='margin:6px 0;padding:9px 11px;background:#f2f6ec;border:1px solid #dfe8d6;font-size:12px;overflow-wrap:anywhere';customerMeta.textContent=member?'CUSTOMER · '+(member.email||'Email unavailable')+' · Member ID '+String(row.user_id||''):'CUSTOMER · Member ID '+String(row.user_id||'')+' · Email unavailable';
+        const customerMeta=document.createElement('p');customerMeta.className='admin-request-customer';customerMeta.style.cssText='margin:6px 0;padding:9px 11px;background:#f2f6ec;border:1px solid #dfe8d6;font-size:12px;overflow-wrap:anywhere';const customerName=customerProfiles[row.user_id]||'';customerMeta.textContent='CUSTOMER · '+(customerName?customerName+' · ':'')+(member?.email||'Email unavailable')+' · Member ID '+String(row.user_id||'');
         const meta=document.createElement('p');meta.textContent='Request '+String(row.id||'').slice(0,8)+' · '+new Date(row.created_at).toLocaleString('en-IN')+' · '+String(row.status||'open').replace(/_/g,' ');
         const body=document.createElement('p');body.className='admin-request-body';body.textContent=row.body||'';
         const reply=document.createElement('textarea');reply.maxLength=4000;reply.rows=3;reply.className='admin-request-reply';reply.placeholder='Private reply to customer';reply.value=row.admin_reply||'';
