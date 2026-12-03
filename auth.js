@@ -304,7 +304,7 @@
       const visibleRows=Array.isArray(rows)?rows.filter(item=>item.request_type!=='software_requirement'):rows;
       const softwareReplyRows=Array.isArray(rows)?rows.filter(item=>item.request_type==='software_requirement'&&String(item.admin_reply||'').trim()):[];
       list.replaceChildren();
-      if((!Array.isArray(visibleRows)||!visibleRows.length)&&!softwareReplyRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=showHiddenPrivateRequests?'No hidden private requests.':'No private messages or software replies yet.';list.append(empty);return;}
+      if((!Array.isArray(visibleRows)||!visibleRows.length)&&!softwareReplyRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=showHiddenPrivateRequests?'No hidden private requests.':'No private messages yet. Software requests appear under Your orders.';list.append(empty);return;}
       const labels={software_requirement:'Software / payment-link request',wiring_diagram:'Wiring request',suggestion:'Suggestion',service_requirement:'Service request',feature_request:'Website feature',issue:'Support request',other:'Other request'};
       visibleRows.forEach(item=>{
         const card=document.createElement('article');card.className='customer-private-request-card customer-order-card';
