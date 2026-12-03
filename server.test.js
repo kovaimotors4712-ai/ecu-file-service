@@ -1049,6 +1049,18 @@ test('accepts custom two-wheeler brands for individual compatibility review', as
   }
 });
 
+test('accepts the offered Stage Tuning levels as ordinary ECU service selections', async () => {
+  const levels = ['Stage 1', 'Stage 1+', 'Stage 1 Economy', 'Stage 2', 'Stage 2+ / Custom'];
+  for (const level of levels) {
+    const { request } = customerRequest();
+    request.selectedServices = ['Stage Tuning — ' + level];
+    const result = await call('/api/checkout/intents', { method:'POST', token:tokens.customer, body:{ request, clientAttemptId:crypto.randomUUID() } });
+    assert.equal(result.response.status, 200, level);
+    const saved = state.intents.get(result.payload.intentId)?.request_json;
+    assert.deepEqual(saved?.selectedServices, request.selectedServices, level);
+  }
+});
+
 test('creates a durable checkout intent with a unique private storage path', async () => {
   const created = await createAndStageIntent();
   const intent = state.intents.get(created.intentId);
