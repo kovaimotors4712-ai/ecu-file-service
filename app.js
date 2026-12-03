@@ -208,7 +208,11 @@
     if (tool) { tool.hidden = !ecu; const select = tool.querySelector('select'); if (select) { select.disabled = !ecu; if (!ecu) select.value = ''; } }
     document.querySelectorAll('.airbag-only').forEach(el => { el.hidden = !airbag; el.querySelectorAll('input,select,textarea').forEach(control => { control.disabled = !airbag; if (!airbag) control.value = ''; }); });
     document.querySelectorAll('.ecu-service-option').forEach(el => { el.hidden = airbag; const input = el.querySelector('input'); if (input) { input.disabled = airbag; if (airbag) input.checked = false; } });
-    const tuningField = document.querySelector('#tuning-stage-field');\n    const tuningSelect = document.querySelector('#tuning-stage');\n    const tuningRequested = Boolean(document.querySelector('input[name="service"][value="Stage Tuning"]')?.checked);\n    if (tuningField) tuningField.hidden = !ecu || !tuningRequested;\n    if (tuningSelect) tuningSelect.disabled = !ecu || !tuningRequested;
+    const tuningField = document.querySelector('#tuning-stage-field');
+    const tuningSelect = document.querySelector('#tuning-stage');
+    const tuningRequested = Boolean(document.querySelector('input[name="service"][value="Stage Tuning"]')?.checked);
+    if (tuningField) tuningField.hidden = !ecu || !tuningRequested;
+    if (tuningSelect) tuningSelect.disabled = !ecu || !tuningRequested;
     const crash = document.querySelector('.airbag-service-option');
     if (crash) { crash.hidden = !airbag; const input = crash.querySelector('input'); if (input) { input.disabled = !airbag; if (!airbag) input.checked = false; } }
     document.querySelectorAll('.airbag-review').forEach(el => { el.hidden = !airbag; });
@@ -330,6 +334,7 @@
 
   function stableCheckoutData(value) {
     const data = { ...value };
+    delete data.serviceDisplayLabels;
     delete data.serviceDisplayLabels;
     const yearText = String(data.vehicleYear ?? '').trim();
     data.vehicleYear = yearText ? Number(yearText) : null;
