@@ -2804,6 +2804,7 @@ test('private Telegram admin alerts are server-side and do not require new Supab
   assert.match(server, /TELEGRAM_BOT_TOKEN/);
   assert.match(server, /TELEGRAM_ADMIN_CHAT_ID/);
   assert.match(server, /api\.telegram\.org\/bot/);
+  assert.match(server, /url\.hostname === 'api\.telegram\.org'/);
   assert.match(server, /handleCustomerSoftwareRequestNotification/);
   assert.match(server, /row\.user_id !== customer\.id/);
   assert.match(server, /api\/customer\/software-request-notification/);
