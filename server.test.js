@@ -61,6 +61,7 @@ const state = {
   orderFiles: new Map(),
   orderAttachments: new Map(),
   orderMessages: new Map(),
+  notifications: new Map(),
   objects: new Map(),
   outbox: new Map(),
   advertisingInquiries: new Map(),
@@ -87,7 +88,7 @@ const state = {
 };
 
 function resetState() {
-  for (const map of [state.intents, state.orders, state.orderFiles, state.orderAttachments, state.orderMessages, state.objects, state.outbox, state.advertisingInquiries, state.advertisingQuotes, state.advertisingPayments, state.advertisingAudit]) map.clear();
+  for (const map of [state.intents, state.orders, state.orderFiles, state.orderAttachments, state.orderMessages, state.notifications, state.objects, state.outbox, state.advertisingInquiries, state.advertisingQuotes, state.advertisingPayments, state.advertisingAudit]) map.clear();
   state.razorOrderCalls = 0;
   state.paypalOrderCalls = 0;
   state.paypalCaptureCalls = 0;
@@ -434,6 +435,35 @@ const upstream = async (urlValue, options = {}) => {
         if (ids.includes(id)) Object.assign(msg, body);
       }
       return response(200, []);
+    }
+  }
+
+  if (url.pathname === '/rest/v1/notifications') {
+    const user = identity(options);
+    if (!user) return response(401, { message: 'Authentication required.' });
+    if (method === 'GET') {
+      let rows = [...state.notifications.values()];
+      const customer = url.searchParams.get('customer_id');
+      const order = url.searchParams.get('order_id');
+      if (customer?.startsWith('eq.')) rows = rows.filter(row => row.customer_id === customer.slice(3));
+      if (order?.startsWith('eq.')) rows = rows.filter(row => row.order_id === order.slice(3));
+      if (user.role === 'customer') rows = rows.filter(row => row.customer_id === user.id);
+      return response(200, rows);
+    }
+    if (method === 'POST') {
+      if (user.role !== 'admin' && user.role !== 'service') return response(403, { message: 'Notification insert blocked.' });
+      const body = JSON.parse(options.body);
+      const id = `NOTIF-${state.notifications.size + 1}`;
+      const row = { ...body, id, created_at: new Date().toISOString() };
+      state.notifications.set(id, row);
+      return response(201, [{ ...row }]);
+    }
+    if (method === 'PATCH') {
+      const id = url.searchParams.get('id')?.slice(3) || '';
+      const row = state.notifications.get(id);
+      if (!row || (user.role === 'customer' && row.customer_id !== user.id)) return response(404, { message: 'Notification not found.' });
+      Object.assign(row, JSON.parse(options.body));
+      return response(200, [{ ...row }]);
     }
   }
 
@@ -1197,6 +1227,8 @@ test('admin can explicitly set Possible status', async () => {
   const result = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Possible' } });
   assert.equal(result.response.status,200);
   assert.equal(result.payload.order.status,'Possible');
+  assert.equal([...state.notifications.values()].filter(item=>item.order_id===orderId).length,1);
+  assert.match([...state.notifications.values()].find(item=>item.order_id===orderId).message,/Possible/);
 });
 
 test('admin cannot mark an order Completed before a processed file exists', async () => {
@@ -1216,6 +1248,24 @@ test('admin can upload/register a processed file, then complete the order', asyn
   const result = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Completed' } });
   assert.equal(result.response.status,200);
   assert.equal(result.payload.order.status,'Completed');
+  const notifications=[...state.notifications.values()].filter(item=>item.order_id===orderId);
+  assert.ok(notifications.some(item=>/ready for download/i.test(item.message)));
+});
+
+test('processed-file notification is admin-only and appears only after a registered processed file exists', async () => {
+  const created = await paidRazorpayIntent();
+  const orderId = created.verify.payload.orderId;
+  const noFile = await call('/api/admin/orders/processed-file-notification', { method:'POST', token:tokens.admin, body:{ orderId } });
+  assert.equal(noFile.response.status,409);
+  const unauthorized = await call('/api/admin/orders/processed-file-notification', { method:'POST', token:tokens.customer, body:{ orderId } });
+  assert.equal(unauthorized.response.status,403);
+  const objectPath = `${customerId}/${orderId}/processed/result.bin`;
+  state.objects.set(objectPath,'processed');
+  const file = await call('/api/supabase/rest/v1/order_files', { method:'POST', token:tokens.admin, body:{ order_id:orderId, owner_id:customerId, kind:'processed', bucket_id:'private-ecu-files', object_path:objectPath, original_name:'result.bin', mime_type:'application/octet-stream', size_bytes:9, uploaded_by:adminId } });
+  assert.equal(file.response.status,201);
+  const notified = await call('/api/admin/orders/processed-file-notification', { method:'POST', token:tokens.admin, body:{ orderId, isReplacement:false } });
+  assert.equal(notified.response.status,201);
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&/processed ECU file has been uploaded/i.test(item.message)));
 });
 
 test('customer order status can be read after payment and includes linked file references', async () => {
@@ -1729,6 +1779,7 @@ test('second-stage payment complete flow: admin creates payment link, customer m
   const markPaid = await call('/api/admin/orders/second-stage/mark-paid', { method: 'POST', token: tokens.admin, body: { orderId } });
   assert.equal(markPaid.response.status, 200);
   assert.equal(markPaid.payload.order.second_stage_status, 'paid');
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&/second-stage payment has been confirmed/i.test(item.message)));
 
   // 4. Check database order: second stage paid, original ₹99 payment fields untouched
   const orderRecord = state.orders.get(orderId);
