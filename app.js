@@ -335,7 +335,6 @@
   function stableCheckoutData(value) {
     const data = { ...value };
     delete data.serviceDisplayLabels;
-    delete data.serviceDisplayLabels;
     const yearText = String(data.vehicleYear ?? '').trim();
     data.vehicleYear = yearText ? Number(yearText) : null;
     for (const key of ['ecuManufacturer','ecuModel','readingTool','notes']) data[key] = data[key] ? String(data[key]).trim() : null;
@@ -424,7 +423,8 @@
     document.querySelectorAll('input[name="service"]').forEach(cb=>cb.checked=(req.selectedServices||[]).includes(cb.value));
     const savedStage = String(req.tuningStage || String(req.notes || '').split('
 ').find(line => line.startsWith('Stage tuning option: '))?.slice('Stage tuning option: '.length) || '');
-    const tuningSelect = document.querySelector('#tuning-stage');\n    if (tuningSelect) tuningSelect.value = savedStage;
+    const tuningSelect = document.querySelector('#tuning-stage');
+    if (tuningSelect) tuningSelect.value = savedStage;
     fileStagedInStorage=true;
     originalFileSha256=intent.original_sha256||'';
     paymentRecoveryRequired=Boolean(intent.payment_provider&&intent.provider_order_id);
