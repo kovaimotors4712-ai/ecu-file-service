@@ -2532,6 +2532,7 @@ test('admin dashboard separates software orders and identifies the requesting me
   assert.match(admin, /Customer: /);
   assert.match(admin, /Manage quote, payment & delivery/);
   assert.match(admin, /softwareRows\.sort\(\(a,b\)=>new Date\(b\.created_at/);
+  assert.match(admin, /order=created_at\\.desc&limit=200/);
 });
 
 test('member account exposes private request history with an existing refresh workflow', () => {
