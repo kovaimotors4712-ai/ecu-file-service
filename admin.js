@@ -921,7 +921,8 @@
       const softwareRows=adminRequestRows.filter(row=>!generalRows.includes(row));
       if(!generalRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No general customer requests.';list.append(empty);}
       if(!softwareRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No software orders have been submitted yet.';softwareList.append(empty);}
-      adminRequestRows.forEach(function(row){
+      const orderedRows=[...generalRows.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0)),...softwareRows.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0))];
+      orderedRows.forEach(function(row){
         const isSoftware=row.request_type==='software_requirement'||Boolean(row.software_product_id)||row.software_status!=null;
         const targetList=isSoftware?softwareList:list;
         const card=document.createElement('article');card.className='admin-order-card admin-request-card';
