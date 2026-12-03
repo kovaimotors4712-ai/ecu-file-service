@@ -421,8 +421,7 @@
     document.querySelectorAll('input[name="category"]').forEach(r=>r.checked=r.value===req.category);
     document.querySelectorAll('.choice-card').forEach(card=>card.classList.toggle('selected',card.querySelector('input')?.checked));
     document.querySelectorAll('input[name="service"]').forEach(cb=>cb.checked=(req.selectedServices||[]).includes(cb.value));
-    const savedStage = String(req.tuningStage || String(req.notes || '').split('
-').find(line => line.startsWith('Stage tuning option: '))?.slice('Stage tuning option: '.length) || '');
+    const savedStage = String(req.tuningStage || String(req.notes || '').split('\n').find(line => line.startsWith('Stage tuning option: '))?.slice('Stage tuning option: '.length) || '');
     const tuningSelect = document.querySelector('#tuning-stage');
     if (tuningSelect) tuningSelect.value = savedStage;
     fileStagedInStorage=true;
