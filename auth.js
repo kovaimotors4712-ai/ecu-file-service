@@ -147,12 +147,13 @@
       ordersChannel = realtimeClient.channel(`customer-orders-${customerId}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `customer_id=eq.${customerId}` }, () => loadCustomerOrders())
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `customer_id=eq.${customerId}` }, () => loadCustomerNotifications())
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `customer_id=eq.${customerId}` }, () => loadCustomerNotifications())
         .subscribe((status, error) => {
           if (status === 'SUBSCRIBED') loadCustomerNotifications();
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Order realtime unavailable', error);
         });
       filesChannel = realtimeClient.channel(`customer-order-files-${customerId}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'order_files', filter: `owner_id=eq.${customerId}` }, () => loadCustomerOrders())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'order_files', filter: `owner_id=eq.${customerId}` }, () => { loadCustomerOrders(); loadCustomerNotifications(); })
         .subscribe((status, error) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('File realtime unavailable', error); });
     } catch (error) {
       console.warn('Customer realtime could not be started', error);
@@ -414,9 +415,10 @@
   }
 
   document.querySelector('#customer-notification-list')?.addEventListener('click',async function(event){
-    const button=event.target.closest('[data-message-order-id]');
-    if(!button)return;
-    await openCustomerMessageNotification(button.dataset.messageOrderId);
+    const messageButton=event.target.closest('[data-message-order-id]');
+    if(messageButton){await openCustomerMessageNotification(messageButton.dataset.messageOrderId);return;}
+    const notification=event.target.closest('[data-notification-id]');
+    if(notification?.dataset.notificationId)await markNotificationRead(notification.dataset.notificationId);
   });
   async function markNotificationRead(notificationId) {
     try {
