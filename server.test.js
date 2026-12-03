@@ -2524,6 +2524,16 @@ test('forum and airbag public pages include home-to-page breadcrumb structured d
 
 
 
+test('member account exposes private request history with an existing refresh workflow', () => {
+  const homePage = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(homePage, /id="customer-private-requests"/);
+  assert.match(homePage, /id="customer-private-request-list"/);
+  assert.match(homePage, /id="refresh-private-requests"/);
+  assert.match(auth, /loadCustomerPrivateRequests\(\); loadCustomerNotifications\(\)/);
+  assert.match(auth, /No private messages yet\. Software requests appear under Your orders\./);
+});
+
 test('ECU service landing links preselect the matching request service', () => {
   const servicePage = fs.readFileSync(path.join(__dirname, 'ecu-file-services.html'), 'utf8');
   const homePage = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
