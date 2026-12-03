@@ -158,6 +158,7 @@ function requestHttps(urlValue, { method = 'GET', headers = {}, body, timeoutMs 
     (supabaseHostname && url.hostname === supabaseHostname) ||
     url.hostname === 'api.razorpay.com' ||
     url.hostname === 'api.resend.com' ||
+    url.hostname === 'api.telegram.org' ||
     url.hostname === 'foerbsnavi.github.io'
   );
   if (!allowed) return Promise.reject(new Error('Blocked unsupported upstream HTTPS destination.'));
