@@ -181,7 +181,8 @@
         if (file && (!allowedPhotoTypes.has(file.type) || file.size < 1 || file.size > maxAirbagPhotoBytes)) { setError(index, `The airbag ${label} must be a JPG, PNG or WEBP image up to 10 MB.`); return false; }
       }
     }
-    if (index === 3 && !values.selectedServices.length) { setError(index, 'Select at least one file service.'); return false; }\n    if (index === 3 && values.selectedServices.includes('Stage Tuning') && !values.tuningStage) { setError(index, 'Choose the Stage Tuning level you want us to review.'); return false; }
+    if (index === 3 && !values.selectedServices.length) { setError(index, 'Select at least one file service.'); return false; }
+    if (index === 3 && values.selectedServices.includes('Stage Tuning') && !values.tuningStage) { setError(index, 'Choose the Stage Tuning level you want us to review.'); return false; }
     if (index === 4) {
       if (!fileInput.files[0] && !fileStagedInStorage) { setError(index, 'Select your original file before continuing.'); return false; }
       if (fileInput.files[0] && fileInput.files[0].size > maxFileSize) { setError(index, 'The original file must be 50 MB or smaller.'); return false; }
@@ -206,7 +207,8 @@
     const tool = document.querySelector('.tool-field');
     if (tool) { tool.hidden = !ecu; const select = tool.querySelector('select'); if (select) { select.disabled = !ecu; if (!ecu) select.value = ''; } }
     document.querySelectorAll('.airbag-only').forEach(el => { el.hidden = !airbag; el.querySelectorAll('input,select,textarea').forEach(control => { control.disabled = !airbag; if (!airbag) control.value = ''; }); });
-    document.querySelectorAll('.ecu-service-option').forEach(el => { el.hidden = airbag; const input = el.querySelector('input'); if (input) { input.disabled = airbag; if (airbag) input.checked = false; } });\n    const tuningField = document.querySelector('#tuning-stage-field');\n    const tuningSelect = document.querySelector('#tuning-stage');\n    const tuningRequested = Boolean(document.querySelector('input[name="service"][value="Stage Tuning"]')?.checked);\n    if (tuningField) tuningField.hidden = !ecu || !tuningRequested;\n    if (tuningSelect) tuningSelect.disabled = !ecu || !tuningRequested;
+    document.querySelectorAll('.ecu-service-option').forEach(el => { el.hidden = airbag; const input = el.querySelector('input'); if (input) { input.disabled = airbag; if (airbag) input.checked = false; } });
+    const tuningField = document.querySelector('#tuning-stage-field');\n    const tuningSelect = document.querySelector('#tuning-stage');\n    const tuningRequested = Boolean(document.querySelector('input[name="service"][value="Stage Tuning"]')?.checked);\n    if (tuningField) tuningField.hidden = !ecu || !tuningRequested;\n    if (tuningSelect) tuningSelect.disabled = !ecu || !tuningRequested;
     const crash = document.querySelector('.airbag-service-option');
     if (crash) { crash.hidden = !airbag; const input = crash.querySelector('input'); if (input) { input.disabled = !airbag; if (!airbag) input.checked = false; } }
     document.querySelectorAll('.airbag-review').forEach(el => { el.hidden = !airbag; });
@@ -413,7 +415,10 @@
     for(const [keys,id] of fields){const el=document.getElementById(id);if(el)el.value=String(keys.map(key=>req[key]).find(value=>value!==undefined&&value!==null)??'');}
     document.querySelectorAll('input[name="category"]').forEach(r=>r.checked=r.value===req.category);
     document.querySelectorAll('.choice-card').forEach(card=>card.classList.toggle('selected',card.querySelector('input')?.checked));
-    document.querySelectorAll('input[name="service"]').forEach(cb=>cb.checked=(req.selectedServices||[]).includes(cb.value));\n    const savedStage = String(req.tuningStage || (String(req.notes || '').match(/(?:^|\\n)Stage tuning option: (Stage 1 Economy|Stage 1\\+|Stage 1|Stage 2|Custom Calibration)(?:\\n|$)/)?.[1] || ''));\n    const tuningSelect = document.querySelector('#tuning-stage');\n    if (tuningSelect) tuningSelect.value = savedStage;
+    document.querySelectorAll('input[name="service"]').forEach(cb=>cb.checked=(req.selectedServices||[]).includes(cb.value));
+    const savedStage = String(req.tuningStage || String(req.notes || '').split('
+').find(line => line.startsWith('Stage tuning option: '))?.slice('Stage tuning option: '.length) || '');
+    const tuningSelect = document.querySelector('#tuning-stage');\n    if (tuningSelect) tuningSelect.value = savedStage;
     fileStagedInStorage=true;
     originalFileSha256=intent.original_sha256||'';
     paymentRecoveryRequired=Boolean(intent.payment_provider&&intent.provider_order_id);
