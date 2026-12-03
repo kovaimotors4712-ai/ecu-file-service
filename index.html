@@ -245,14 +245,20 @@ window.setInterval(refreshLiveChat,12000);
       if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
     }
     var requestedService = params.get('service') || '';
-    var allowedServices = ['DTC OFF', 'DPF OFF', 'AdBlue / SCR OFF'];
+    var allowedServices = ['DTC OFF', 'DPF OFF', 'AdBlue / SCR OFF', 'Stage 1 Tuning', 'Stage 1 Economy Tuning', 'Stage 1+ Custom Tuning', 'Stage 2 Hardware-Supported Tuning', 'Custom ECU Calibration'];
     if (category === 'ECU' && allowedServices.includes(requestedService)) {
-      var serviceInput = Array.from(document.querySelectorAll('input[name="service"]')).find(function(input) {
-        return input.value === requestedService && !input.disabled;
-      });
-      if (serviceInput) {
-        serviceInput.checked = true;
-        serviceInput.dispatchEvent(new Event('input', { bubbles: true }));
+      var tuningSelect = document.querySelector('#tuning-stage');
+      if (tuningSelect && Array.from(tuningSelect.options).some(function(option){return option.value===requestedService;})) {
+        tuningSelect.value = requestedService;
+        tuningSelect.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        var serviceInput = Array.from(document.querySelectorAll('input[name="service"]')).find(function(input) {
+          return input.value === requestedService && !input.disabled;
+        });
+        if (serviceInput) {
+          serviceInput.checked = true;
+          serviceInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
       }
     }
   })();
