@@ -1288,6 +1288,16 @@ async function flushNotificationOutbox() {
       const customerHtml = `<div style="font-family:sans-serif;line-height:1.5"><h2>${esc(eventTitle)} – ECU File Service India</h2><p>Hi ${esc(order.contact_name || 'Customer')},</p><p>${eventType === 'status_change' ? `Your order status has changed from ${esc(previousStatus)} to <strong>${esc(currentStatus)}</strong>.` : eventType === 'paid_order' ? 'We have verified your payment successfully. Your order is confirmed.' : 'We have received your order successfully. Our team will review it and update you as it progresses.'}</p>${detailHtml}<p>Sign in to your account at <a href="${esc(appUrl)}/">${esc(appUrl)}</a> to review your order.</p><p>Regards,<br>ECU File Service India · ECU File Service India</p></div>`;
       const eventKey = String(row.event_key || `${row.order_id}:${eventType}`).replace(/[^a-zA-Z0-9._:/-]/g, '_').slice(0, 180);
       try {
+        if (hasTelegramConfig() && !rowPayload.telegram_sent_at) {
+          const alertLines = [eventTitle, `Order: ${String(order.id).slice(0, 8)}`, `Customer: ${order.contact_name || 'N/A'}`, `Phone: ${order.contact_phone || 'N/A'}`, `Email: ${order.contact_email || 'N/A'}`, `Vehicle: ${vehicle || 'N/A'}`, `Category: ${order.category || 'N/A'}`, `ECU: ${[order.ecu_manufacturer, order.ecu_model].filter(Boolean).join(' ') || 'N/A'}`, `Services: ${services}`, `Status: ${currentStatus}`, `Payment: ${order.payment_status || 'N/A'}`, `Admin: ${(process.env.PUBLIC_APP_URL || 'https://ecufileservice.in').replace(/\/$/, '')}/admin.html`];
+          try {
+            await sendTelegramAdminMessage(alertLines.join('\n'));
+            const telegramSentAt = new Date().toISOString();
+            await supabaseRequest(token, `rest/v1/notification_outbox?id=eq.${encodeURIComponent(row.id)}`, { method: 'PATCH', prefer: 'return=minimal', body: { payload: { ...rowPayload, telegram_sent_at: telegramSentAt }, updated_at: telegramSentAt }, timeoutMs: 15000 });
+          } catch (telegramError) {
+            console.error('[notification-worker] Telegram alert failed', { id: row.id, message: String(telegramError.message || 'Telegram failed').slice(0, 200) });
+          }
+        }
         const sendEmail = async (recipient, subject, html, recipientLabel) => {
           const emailResponse = await requestHttps('https://api.resend.com/emails', {
             method: 'POST',
@@ -1300,11 +1310,6 @@ async function flushNotificationOutbox() {
         await sendEmail(adminNotificationEmail, adminSubject, adminHtml, 'admin');
         if (order.contact_email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(order.contact_email))) {
           await sendEmail(order.contact_email, customerSubject, customerHtml, 'customer');
-        }
-        if (hasTelegramConfig()) {
-          const alertLines = [eventTitle, `Order: ${String(order.id).slice(0, 8)}`, `Customer: ${order.contact_name || 'N/A'}`, `Phone: ${order.contact_phone || 'N/A'}`, `Email: ${order.contact_email || 'N/A'}`, `Vehicle: ${vehicle || 'N/A'}`, `Category: ${order.category || 'N/A'}`, `ECU: ${[order.ecu_manufacturer, order.ecu_model].filter(Boolean).join(' ') || 'N/A'}`, `Services: ${services}`, `Status: ${currentStatus}`, `Payment: ${order.payment_status || 'N/A'}`, `Admin: ${(process.env.PUBLIC_APP_URL || 'https://ecufileservice.in').replace(/\/$/, '')}/admin.html`];
-          try { await sendTelegramAdminMessage(alertLines.join('\n')); }
-          catch (telegramError) { console.error('[notification-worker] Telegram alert failed', { id: row.id, message: String(telegramError.message || 'Telegram failed').slice(0, 200) }); }
         }
         await supabaseRequest(token, `rest/v1/notification_outbox?id=eq.${encodeURIComponent(row.id)}`, { method: 'PATCH', prefer: 'return=minimal', body: { status: 'SENT', sent_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() }, timeoutMs: 15000 });
       } catch (error) {
