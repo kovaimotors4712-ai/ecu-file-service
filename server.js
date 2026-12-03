@@ -288,6 +288,25 @@ async function supabaseRequest(token, route, { method = 'GET', body, prefer, hea
   });
 }
 function serviceToken() { return supabaseServiceRoleKey || supabaseAnonKey; }
+async function createCustomerOrderNotification(customerId, orderId, message) {
+  if (!customerId || !orderId || !message || !supabaseServiceRoleKey) return false;
+  try {
+    const result = await supabaseRequest(serviceToken(), 'rest/v1/notifications', {
+      method: 'POST', prefer: 'return=minimal',
+      body: { customer_id: customerId, order_id: orderId, message: String(message).slice(0, 500), is_read: false },
+      timeoutMs: 12000
+    });
+    if (!result.ok) {
+      const detail = await result.text().catch(() => '');
+      console.warn('[customer-notification] Could not save notification', { orderId, status: result.status, detail: String(detail || '').slice(0, 200) });
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn('[customer-notification] Notification write failed', { orderId, message: String(error.message || 'Unknown error').slice(0, 200) });
+    return false;
+  }
+}
 
 function sanitizeFileName(value) {
   return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
@@ -661,7 +680,11 @@ async function finalizePaidCheckout(customer, intent, payment) {
     throw error;
   }
   const result = await response.json().catch(() => null);
-  return result?.id || result || intent.id;
+  const orderId = result?.id || result?.orderId || result || intent.id;
+  if (typeof orderId === 'string' && /^[0-9a-f-]{36}$/i.test(orderId)) {
+    await createCustomerOrderNotification(customer.id, orderId, 'Your payment has been received and verified. Your file service order is confirmed. Open My Account → My Orders to view your order.');
+  }
+  return orderId;
 }
 
 async function handleVerifyRazorpay(request, response, { reconcile = false, bodyData = null } = {}) {
@@ -777,6 +800,32 @@ async function handleReconcilePayment(request, response) {
   return true;
 }
 
+async function handleAdminProcessedFileNotification(request, response) {
+  if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  try {
+    const admin = await requireAdmin(request);
+    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
+    const body = await readJson(request, 4096);
+    const orderId = String(body?.orderId || '');
+    if (!/^[0-9a-f-]{36}$/i.test(orderId)) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
+    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?select=id,customer_id&id=eq.${encodeURIComponent(orderId)}&limit=1`, { timeoutMs: 12000 });
+    if (!orderRes.ok) { jsonResponse(response, 502, { error: 'Order could not be checked for its file notification.' }); return true; }
+    const order = (await orderRes.json())?.[0];
+    if (!order?.customer_id) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
+    const fileRes = await supabaseRequest(admin.token, `rest/v1/order_files?select=id&order_id=eq.${encodeURIComponent(orderId)}&owner_id=eq.${encodeURIComponent(order.customer_id)}&kind=eq.processed&order=created_at.desc&limit=1`, { timeoutMs: 12000 });
+    if (!fileRes.ok || !(await fileRes.json())?.length) { jsonResponse(response, 409, { error: 'A processed file must be registered before sending this notification.' }); return true; }
+    const message = body?.isReplacement === true
+      ? 'Your processed ECU file has been updated. Please download the latest version from My Account → My Orders.'
+      : 'A processed ECU file has been uploaded for your order. Open My Account → My Orders to download it.';
+    const saved = await createCustomerOrderNotification(order.customer_id, orderId, message);
+    if (!saved) { jsonResponse(response, 502, { error: 'The file was uploaded, but its account notification could not be saved.' }); return true; }
+    jsonResponse(response, 201, { notified: true });
+  } catch (error) {
+    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Processed-file notification failed.' });
+  }
+  return true;
+}
+
 async function handleAdminStatus(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
   try {
@@ -787,7 +836,7 @@ async function handleAdminStatus(request, response) {
     const statuses = ['New', 'File Review', 'Processing', 'Possible', 'Not Possible', 'Completed', 'Cancelled', 'Payment Pending'];
     if (!statuses.includes(body?.status)) { jsonResponse(response, 400, { error: 'Invalid order status.' }); return true; }
     const orderId = String(body.orderId);
-    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,status,payment_status`, { timeoutMs: 15000 });
+    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status`, { timeoutMs: 15000 });
     if (!responseDb.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await responseDb.json();
     const current = rows?.[0];
@@ -795,20 +844,20 @@ async function handleAdminStatus(request, response) {
     if (body.status === 'Completed') {
       const files = await supabaseRequest(admin.token, `rest/v1/order_files?select=id&order_id=eq.${encodeURIComponent(orderId)}&kind=eq.processed&limit=1`, { timeoutMs: 15000 });
       if (!files.ok || (await files.json()).length === 0) { jsonResponse(response, 409, { error: 'Upload a processed file before marking the order Completed.' }); return true; }
-      const customer = await supabaseRequest(admin.token, `rest/v1/orders?select=customer_id&id=eq.${encodeURIComponent(orderId)}&limit=1`, { timeoutMs: 15000 });
-      if (customer.ok) {
-        const orderData = await customer.json();
-        if (orderData?.[0]?.customer_id) {
-          await supabaseRequest(admin.token, 'rest/v1/notifications', { method: 'POST', body: { customer_id: orderData[0].customer_id, order_id: orderId, message: 'Your ECU file is ready for download.' }, timeoutMs: 15000 });
-        }
-      }
     }
     const updated = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH', prefer: 'return=representation', body: { status: body.status }, timeoutMs: 15000 });
     if (!updated.ok) {
       const err = await updated.json().catch(() => null);
       jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'The order status could not be saved.' }); return true;
     }
-    jsonResponse(response, 200, { order: (await updated.json())?.[0] || null });
+    const updatedOrder = (await updated.json())?.[0] || null;
+    if (updatedOrder && current.status !== body.status) {
+      const message = body.status === 'Completed'
+        ? 'Your ECU file is ready for download. Open My Account → My Orders to download your processed file.'
+        : `Your order status has been updated to: ${body.status}. Open My Account → My Orders to view the latest details.`;
+      await createCustomerOrderNotification(current.customer_id, orderId, message);
+    }
+    jsonResponse(response, 200, { order: updatedOrder });
   } catch (error) { jsonResponse(response, error.statusCode || 400, { error: error.message || 'Admin status update failed.' }); }
   return true;
 }
@@ -873,7 +922,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       return true;
     }
 
-    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,status,payment_status,contact_name,contact_email,contact_phone,second_stage_status,second_stage_amount,second_stage_payment_link`, { timeoutMs: 15000 });
+    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,contact_name,contact_email,contact_phone,second_stage_status,second_stage_amount,second_stage_payment_link`, { timeoutMs: 15000 });
     if (!orderRes.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await orderRes.json();
     const order = rows?.[0];
@@ -935,6 +984,9 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       return true;
     }
     const updatedRows = await updated.json();
+    if (order.second_stage_payment_link !== paymentLinkUrl) {
+      await createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment link is ready. Open My Account → My Orders to review the details and pay securely.');
+    }
     jsonResponse(response, 200, { order: updatedRows?.[0] || null });
   } catch (error) {
     jsonResponse(response, error.statusCode || (error.code === 'RAZORPAY_UPSTREAM' ? 502 : 400), { error: error.message || 'Failed to create second-stage Razorpay payment link.' });
@@ -990,7 +1042,7 @@ async function handleAdminMarkSecondStagePaid(request, response) {
     const orderId = String(body?.orderId || '');
     if (!/^[0-9a-f-]{36}$/i.test(orderId)) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
 
-    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,status,payment_status,second_stage_status,second_stage_payment_link,second_stage_amount`, { timeoutMs: 15000 });
+    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,second_stage_status,second_stage_payment_link,second_stage_amount`, { timeoutMs: 15000 });
     if (!orderRes.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await orderRes.json();
     const order = rows?.[0];
@@ -1017,6 +1069,9 @@ async function handleAdminMarkSecondStagePaid(request, response) {
       return true;
     }
     const updatedRows = await updated.json();
+    if (order.second_stage_status !== 'paid') {
+      await createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been confirmed. Our team will continue processing your order.');
+    }
     jsonResponse(response, 200, { order: updatedRows?.[0] || null });
   } catch (error) {
     jsonResponse(response, error.statusCode || 400, { error: error.message || 'Failed to mark second-stage payment paid.' });
@@ -2550,6 +2605,7 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/payment/verify' || url.pathname === '/api/payments/complete') return handleVerifyRazorpay(request, response);
   if (url.pathname === '/api/payment/reconcile') return handleReconcilePayment(request, response);
   if (url.pathname === '/api/payment/paypal/create-order' || url.pathname === '/api/payment/paypal/capture') { jsonResponse(response, 410, { error: 'PayPal is disabled. Use Razorpay checkout instead.' }); return true; }
+  if (url.pathname === '/api/admin/orders/processed-file-notification') return handleAdminProcessedFileNotification(request, response);
   if (url.pathname === '/api/admin/orders/status') return handleAdminStatus(request, response);
   if (url.pathname === '/api/admin/payment-status') return handleAdminPaymentStatus(request, response);
   if (url.pathname === '/api/admin/orders/second-stage-amount' || url.pathname === '/api/admin/orders/set-second-stage' || url.pathname === '/api/admin/orders/second-stage/create-payment-link') return handleAdminCreateSecondStagePaymentLink(request, response);

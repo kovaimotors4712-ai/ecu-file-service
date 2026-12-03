@@ -61,6 +61,7 @@ const state = {
   orderFiles: new Map(),
   orderAttachments: new Map(),
   orderMessages: new Map(),
+  notifications: new Map(),
   objects: new Map(),
   outbox: new Map(),
   advertisingInquiries: new Map(),
@@ -87,7 +88,7 @@ const state = {
 };
 
 function resetState() {
-  for (const map of [state.intents, state.orders, state.orderFiles, state.orderAttachments, state.orderMessages, state.objects, state.outbox, state.advertisingInquiries, state.advertisingQuotes, state.advertisingPayments, state.advertisingAudit]) map.clear();
+  for (const map of [state.intents, state.orders, state.orderFiles, state.orderAttachments, state.orderMessages, state.notifications, state.objects, state.outbox, state.advertisingInquiries, state.advertisingQuotes, state.advertisingPayments, state.advertisingAudit]) map.clear();
   state.razorOrderCalls = 0;
   state.paypalOrderCalls = 0;
   state.paypalCaptureCalls = 0;
@@ -434,6 +435,35 @@ const upstream = async (urlValue, options = {}) => {
         if (ids.includes(id)) Object.assign(msg, body);
       }
       return response(200, []);
+    }
+  }
+
+  if (url.pathname === '/rest/v1/notifications') {
+    const user = identity(options);
+    if (!user) return response(401, { message: 'Authentication required.' });
+    if (method === 'GET') {
+      let rows = [...state.notifications.values()];
+      const customer = url.searchParams.get('customer_id');
+      const order = url.searchParams.get('order_id');
+      if (customer?.startsWith('eq.')) rows = rows.filter(row => row.customer_id === customer.slice(3));
+      if (order?.startsWith('eq.')) rows = rows.filter(row => row.order_id === order.slice(3));
+      if (user.role === 'customer') rows = rows.filter(row => row.customer_id === user.id);
+      return response(200, rows);
+    }
+    if (method === 'POST') {
+      if (user.role !== 'admin' && user.role !== 'service') return response(403, { message: 'Notification insert blocked.' });
+      const body = JSON.parse(options.body);
+      const id = `NOTIF-${state.notifications.size + 1}`;
+      const row = { ...body, id, created_at: new Date().toISOString() };
+      state.notifications.set(id, row);
+      return response(201, [{ ...row }]);
+    }
+    if (method === 'PATCH') {
+      const id = url.searchParams.get('id')?.slice(3) || '';
+      const row = state.notifications.get(id);
+      if (!row || (user.role === 'customer' && row.customer_id !== user.id)) return response(404, { message: 'Notification not found.' });
+      Object.assign(row, JSON.parse(options.body));
+      return response(200, [{ ...row }]);
     }
   }
 
@@ -1197,6 +1227,8 @@ test('admin can explicitly set Possible status', async () => {
   const result = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Possible' } });
   assert.equal(result.response.status,200);
   assert.equal(result.payload.order.status,'Possible');
+  const statusNotifications=[...state.notifications.values()].filter(item=>item.order_id===orderId&&/status has been updated to: Possible/.test(item.message));
+  assert.equal(statusNotifications.length,1);
 });
 
 test('admin cannot mark an order Completed before a processed file exists', async () => {
@@ -1216,6 +1248,24 @@ test('admin can upload/register a processed file, then complete the order', asyn
   const result = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Completed' } });
   assert.equal(result.response.status,200);
   assert.equal(result.payload.order.status,'Completed');
+  const notifications=[...state.notifications.values()].filter(item=>item.order_id===orderId);
+  assert.ok(notifications.some(item=>/ready for download/i.test(item.message)));
+});
+
+test('processed-file notification is admin-only and appears only after a registered processed file exists', async () => {
+  const created = await paidRazorpayIntent();
+  const orderId = created.verify.payload.orderId;
+  const noFile = await call('/api/admin/orders/processed-file-notification', { method:'POST', token:tokens.admin, body:{ orderId } });
+  assert.equal(noFile.response.status,409);
+  const unauthorized = await call('/api/admin/orders/processed-file-notification', { method:'POST', token:tokens.customer, body:{ orderId } });
+  assert.equal(unauthorized.response.status,403);
+  const objectPath = `${customerId}/${orderId}/processed/result.bin`;
+  state.objects.set(objectPath,'processed');
+  const file = await call('/api/supabase/rest/v1/order_files', { method:'POST', token:tokens.admin, body:{ order_id:orderId, owner_id:customerId, kind:'processed', bucket_id:'private-ecu-files', object_path:objectPath, original_name:'result.bin', mime_type:'application/octet-stream', size_bytes:9, uploaded_by:adminId } });
+  assert.equal(file.response.status,201);
+  const notified = await call('/api/admin/orders/processed-file-notification', { method:'POST', token:tokens.admin, body:{ orderId, isReplacement:false } });
+  assert.equal(notified.response.status,201);
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&/processed ECU file has been uploaded/i.test(item.message)));
 });
 
 test('customer order status can be read after payment and includes linked file references', async () => {
@@ -1686,7 +1736,7 @@ test('SEO: duplicate /index.html homepage permanently redirects to the canonical
 
 test('regression test: index.html references auth.js with version parameter and server serves static assets correctly', async () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('auth.js?v=20261101-message-notifications'));
+  assert.ok(indexHtml.includes('auth.js?v=20261203-member-updates'));
   assert.ok(indexHtml.includes('app.js?v=20261025-homepage-order'));
   assert.ok(indexHtml.includes('supabase.js?v=ba583d0'));
 });
@@ -1729,6 +1779,7 @@ test('second-stage payment complete flow: admin creates payment link, customer m
   const markPaid = await call('/api/admin/orders/second-stage/mark-paid', { method: 'POST', token: tokens.admin, body: { orderId } });
   assert.equal(markPaid.response.status, 200);
   assert.equal(markPaid.payload.order.second_stage_status, 'paid');
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&/second-stage payment has been confirmed/i.test(item.message)));
 
   // 4. Check database order: second stage paid, original ₹99 payment fields untouched
   const orderRecord = state.orders.get(orderId);
@@ -1867,9 +1918,9 @@ test('payment finalization and notification failures are visible in safe operati
 test('updated customer and admin scripts use cache-busted recovery assets', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261101-message-notifications/);
+  assert.match(indexSource, /auth\.js\?v=20261203-member-updates/);
   assert.match(indexSource, /app\.js\?v=20261025-homepage-order/);
-  assert.match(adminSource, /auth\.js\?v=20261025-admin-actions/);
+  assert.match(adminSource, /auth\.js\?v=20261203-member-updates-admin/);
 });
 
 test('saved checkout shows immediate payment-check feedback and bounded recovery timeouts', () => {
@@ -1882,7 +1933,7 @@ test('saved checkout shows immediate payment-check feedback and bounded recovery
   assert.match(authSource, /Loading the saved checkout timed out/);
   assert.match(authSource, /No new payment was started/);
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261101-message-notifications/);
+  assert.match(indexSource, /auth\.js\?v=20261203-member-updates/);
 });
 test('second-stage trigger permits normal first-stage paid-order inserts with default pending state', () => {
   const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261017_fix_second_stage_insert_guard.sql'), 'utf8');
@@ -2273,7 +2324,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261118-sticky-folders/);
-  assert.match(adminHtml, /admin\.js\?v=20261201-central-moderation/);
+  assert.match(adminHtml, /admin\.js\?v=20261203-member-updates/);
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
@@ -2304,7 +2355,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
   assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
   assert.match(html, /styles\.css\?v=20261101-message-notifications/);
-  assert.match(html, /auth\.js\?v=20261101-message-notifications/);
+  assert.match(html, /auth\.js\?v=20261203-member-updates/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /software_payment_link_id is not null/);
   assert.match(migration, /Use Hide from history instead/);
@@ -2348,7 +2399,7 @@ test('customer account hides sign-in controls after successful login and shows s
   assert.match(customer, /You’re signed in/);
   assert.match(customer, /My account · Signed in/);
   assert.match(customer, /Account confirmed\. You’re signed in and can view your orders below\./);
-  assert.match(html, /auth\.js\?v=20261101-message-notifications/);
+  assert.match(html, /auth\.js\?v=20261203-member-updates/);
 });
 
 
