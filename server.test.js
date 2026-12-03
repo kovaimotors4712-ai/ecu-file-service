@@ -2795,3 +2795,22 @@ test('admin read APIs deny anonymous and ordinary member sessions', async () => 
     assert.equal(member.response.status, 403, `ordinary member request was not denied for ${route}`);
   }
 });
+
+
+test('private Telegram admin alerts are server-side and do not require new Supabase storage', () => {
+  const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const store = fs.readFileSync(path.join(__dirname, 'store.html'), 'utf8');
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(server, /TELEGRAM_BOT_TOKEN/);
+  assert.match(server, /TELEGRAM_ADMIN_CHAT_ID/);
+  assert.match(server, /api\.telegram\.org\/bot/);
+  assert.match(server, /url\.hostname === 'api\.telegram\.org'/);
+  assert.match(server, /handleCustomerSoftwareRequestNotification/);
+  assert.match(server, /row\.user_id !== customer\.id/);
+  assert.match(server, /api\/customer\/software-request-notification/);
+  assert.match(store, /return=representation/);
+  assert.match(store, /software-request-notification/);
+  assert.match(auth, /function isAdminAccount\(\)/);
+  assert.match(auth, /ordersPanel\.hidden = !signedIn \|\| isAdmin/);
+  assert.doesNotMatch(server, /create table.*telegram/i);
+});

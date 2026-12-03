@@ -76,6 +76,8 @@ const paypalBaseUrl = (process.env.PAYPAL_BASE_URL || 'https://api-m.sandbox.pay
 const resendApiKey = process.env.RESEND_API_KEY || '';
 const emailFrom = process.env.EMAIL_FROM || '';
 const adminNotificationEmail = process.env.ADMIN_NOTIFICATION_EMAIL || '';
+const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN || '';
+const telegramAdminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID || '';
 const paymentGateProofSecret = process.env.PAYMENT_GATE_PROOF_SECRET || '';
 const paymentGateSchemaReady = process.env.PAYMENT_GATE_SCHEMA_READY === 'true';
 const maxJsonBytes = 64 * 1024;
@@ -114,6 +116,20 @@ function hasPayPalConfig() {
 function hasResendConfig() {
   return /^re_[A-Za-z0-9_-]{10,}$/.test(resendApiKey) && emailFrom.includes('@') && adminNotificationEmail.includes('@');
 }
+function hasTelegramConfig() {
+  return /^[0-9]+:[A-Za-z0-9_-]{20,}$/.test(telegramBotToken) && /^-?[0-9]+$/.test(telegramAdminChatId);
+}
+async function sendTelegramAdminMessage(message) {
+  if (!hasTelegramConfig()) return false;
+  const response = await requestHttps(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: telegramAdminChatId, text: String(message || '').slice(0, 3900), disable_web_page_preview: true }),
+    timeoutMs: 12000
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload?.ok !== true) throw new Error(String(payload?.description || `Telegram returned HTTP ${response.status}`).slice(0, 250));
+  return true;
+}
 function paymentsConfigured() { return hasSafeSupabaseConfig && Boolean(supabaseServiceRoleKey) && paymentStateReady() && hasRazorpayConfig(); }
 function paymentReadinessChecks() {
   return {
@@ -142,6 +158,7 @@ function requestHttps(urlValue, { method = 'GET', headers = {}, body, timeoutMs 
     (supabaseHostname && url.hostname === supabaseHostname) ||
     url.hostname === 'api.razorpay.com' ||
     url.hostname === 'api.resend.com' ||
+    url.hostname === 'api.telegram.org' ||
     url.hostname === 'foerbsnavi.github.io'
   );
   if (!allowed) return Promise.reject(new Error('Blocked unsupported upstream HTTPS destination.'));
@@ -1272,6 +1289,16 @@ async function flushNotificationOutbox() {
       const customerHtml = `<div style="font-family:sans-serif;line-height:1.5"><h2>${esc(eventTitle)} – ECU File Service India</h2><p>Hi ${esc(order.contact_name || 'Customer')},</p><p>${eventType === 'status_change' ? `Your order status has changed from ${esc(previousStatus)} to <strong>${esc(currentStatus)}</strong>.` : eventType === 'paid_order' ? 'We have verified your payment successfully. Your order is confirmed.' : 'We have received your order successfully. Our team will review it and update you as it progresses.'}</p>${detailHtml}<p>Sign in to your account at <a href="${esc(appUrl)}/">${esc(appUrl)}</a> to review your order.</p><p>Regards,<br>ECU File Service India · ECU File Service India</p></div>`;
       const eventKey = String(row.event_key || `${row.order_id}:${eventType}`).replace(/[^a-zA-Z0-9._:/-]/g, '_').slice(0, 180);
       try {
+        if (hasTelegramConfig() && !rowPayload.telegram_sent_at) {
+          const alertLines = [eventTitle, `Order: ${String(order.id).slice(0, 8)}`, `Customer: ${order.contact_name || 'N/A'}`, `Phone: ${order.contact_phone || 'N/A'}`, `Email: ${order.contact_email || 'N/A'}`, `Vehicle: ${vehicle || 'N/A'}`, `Category: ${order.category || 'N/A'}`, `ECU: ${[order.ecu_manufacturer, order.ecu_model].filter(Boolean).join(' ') || 'N/A'}`, `Services: ${services}`, `Status: ${currentStatus}`, `Payment: ${order.payment_status || 'N/A'}`, `Admin: ${(process.env.PUBLIC_APP_URL || 'https://ecufileservice.in').replace(/\/$/, '')}/admin.html`];
+          try {
+            await sendTelegramAdminMessage(alertLines.join('\n'));
+            const telegramSentAt = new Date().toISOString();
+            await supabaseRequest(token, `rest/v1/notification_outbox?id=eq.${encodeURIComponent(row.id)}`, { method: 'PATCH', prefer: 'return=minimal', body: { payload: { ...rowPayload, telegram_sent_at: telegramSentAt }, updated_at: telegramSentAt }, timeoutMs: 15000 });
+          } catch (telegramError) {
+            console.error('[notification-worker] Telegram alert failed', { id: row.id, message: String(telegramError.message || 'Telegram failed').slice(0, 200) });
+          }
+        }
         const sendEmail = async (recipient, subject, html, recipientLabel) => {
           const emailResponse = await requestHttps('https://api.resend.com/emails', {
             method: 'POST',
@@ -1535,6 +1562,37 @@ async function handleAdminVerifySoftwarePayment(request, response) {
     jsonResponse(response, 200, { verified:true, item:(await saved.json())?.[0]||null });
   } catch(error) { jsonResponse(response,error.statusCode||(error.code==='RAZORPAY_UPSTREAM'?502:400),{error:error.message||'Could not verify software payment.'}); }
   return true;
+}
+
+async function handleCustomerSoftwareRequestNotification(request, response) {
+  if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  try {
+    const customer = await requireCustomer(request);
+    if (!customer) { jsonResponse(response, 401, { error: 'Please sign in to submit a software request.' }); return true; }
+    const body = await readJson(request);
+    const requestId = String(body?.requestId || '');
+    if (!/^[0-9a-f-]{36}$/i.test(requestId)) { jsonResponse(response, 400, { error: 'Invalid software request reference.' }); return true; }
+    if (!supabaseServiceRoleKey) { jsonResponse(response, 503, { error: 'Request saved, but admin notification could not be checked.' }); return true; }
+    const loaded = await supabaseRequest(serviceToken(), 'rest/v1/forum_customer_requests?id=eq.' + encodeURIComponent(requestId) + '&select=id,user_id,request_type,title,body,software_product_id,created_at&limit=1', { timeoutMs: 12000 });
+    if (!loaded.ok) { jsonResponse(response, 502, { error: 'Request saved, but admin notification could not be prepared.' }); return true; }
+    const row = (await loaded.json())?.[0];
+    if (!row || row.user_id !== customer.id || row.request_type !== 'software_requirement' || !row.software_product_id) {
+      jsonResponse(response, 404, { error: 'Software request not found.' }); return true;
+    }
+    if (!hasTelegramConfig()) { jsonResponse(response, 200, { ok: true, telegramConfigured: false, telegramSent: false }); return true; }
+    const alertLines = ['New Software Request', 'Request: ' + String(row.id).slice(0, 8), 'Customer: ' + String(customer.user?.email || 'N/A'), 'Software: ' + String(row.title || 'Software request').slice(0, 180), 'Details: ' + String(row.body || '').replace(/\s+/g, ' ').slice(0, 700), 'Admin: ' + (process.env.PUBLIC_APP_URL || 'https://ecufileservice.in').replace(/\/$/, '') + '/admin.html'];
+    try {
+      const telegramSent = await sendTelegramAdminMessage(alertLines.join('\n'));
+      jsonResponse(response, 200, { ok: true, telegramConfigured: true, telegramSent });
+    } catch (error) {
+      console.error('[software-request] Telegram alert failed', { requestId: row.id, message: String(error.message || 'Telegram failed').slice(0, 200) });
+      jsonResponse(response, 200, { ok: true, telegramConfigured: true, telegramSent: false });
+    }
+    return true;
+  } catch (error) {
+    jsonResponse(response, error.statusCode || 500, { error: error.message || 'Admin notification could not be sent.' });
+    return true;
+  }
 }
 
 async function handleCustomerSoftwareDownload(request, response) {
@@ -2480,6 +2538,7 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/admin/site-settings') return handleAdminSiteSettings(request, response);
   if (url.pathname === '/api/admin/software-requests/payment-link') return handleAdminCreateSoftwarePaymentLink(request, response);
   if (url.pathname === '/api/admin/software-requests/verify-payment') return handleAdminVerifySoftwarePayment(request, response);
+  if (url.pathname === '/api/customer/software-request-notification') return handleCustomerSoftwareRequestNotification(request, response);
   if (url.pathname === '/api/customer/software-download') return handleCustomerSoftwareDownload(request, response);
   if (url.pathname === '/api/admin/site-content') return handleAdminSiteContent(request, response);
   if (url.pathname === '/api/admin/advertising/inquiries') return handleAdminAdvertisingInquiries(request, response);

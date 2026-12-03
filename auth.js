@@ -162,6 +162,8 @@
     }
   }
 
+  function isAdminAccount() { return session?.user?.app_metadata?.role === 'admin'; }
+
   function renderAccountState() {
     // Resolve these elements inside the function so early auth callbacks cannot
     // access later top-level const declarations in the temporal dead zone.
@@ -175,7 +177,7 @@
     const email = session?.user?.email;
     const signedIn = Boolean(email);
     const showEmailVerification = !signedIn && emailVerificationPending;
-    const isAdmin = session?.user?.app_metadata?.role === 'admin';
+    const isAdmin = isAdminAccount();
     const adminShortcut = document.querySelector('.admin-shortcut');
     if (adminShortcut) adminShortcut.hidden = !isAdmin;
     const triggerLabel = trigger?.querySelector('#account-trigger-label');
@@ -188,7 +190,7 @@
     const resetLink = document.querySelector('.auth-reset');
     if (resetLink) resetLink.hidden = signedIn || showEmailVerification;
     if (accountTitle && signedIn) accountTitle.textContent = 'You’re signed in';
-    if (accountIntro && signedIn) accountIntro.textContent = 'Your account is active. Check your orders, payment status, saved checkouts and updates from our team below.';
+    if (accountIntro && signedIn) accountIntro.textContent = isAdmin ? 'Admin access is active. Use the Admin Dashboard to manage customer orders, software requests and messages.' : 'Your account is active. Check your orders, payment status, saved checkouts and updates from our team below.';
     if (showEmailVerification && accountTitle) accountTitle.textContent = 'Confirm your email';
     if (showEmailVerification && accountIntro) accountIntro.textContent = 'Your account request has been received. One more step is required before you can sign in.';
     if (accountTitle && !signedIn && !showEmailVerification && !resetForm?.hidden && authEvent === 'PASSWORD_RECOVERY') accountTitle.textContent = 'Set a new password';
@@ -197,11 +199,11 @@
     const ordersPanel = document.querySelector('#customer-orders');
     const pendingPanel = document.querySelector('#pending-checkouts');
     const notificationPanel = document.querySelector('#customer-notifications');
-    if (ordersPanel) ordersPanel.hidden = !signedIn;
-    const privateRequestsPanel=document.querySelector('#customer-private-requests');if(privateRequestsPanel)privateRequestsPanel.hidden=!signedIn;
-    if (pendingPanel) pendingPanel.hidden = !signedIn;
-    if (notificationPanel) notificationPanel.hidden = !signedIn;
-    if (signedIn) {
+    if (ordersPanel) ordersPanel.hidden = !signedIn || isAdmin;
+    const privateRequestsPanel=document.querySelector('#customer-private-requests');if(privateRequestsPanel)privateRequestsPanel.hidden=!signedIn || isAdmin;
+    if (pendingPanel) pendingPanel.hidden = !signedIn || isAdmin;
+    if (notificationPanel) notificationPanel.hidden = !signedIn || isAdmin;
+    if (signedIn && !isAdmin) {
       loadCustomerNotifications();
       subscribeToOrders();
       if (dialog?.open) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); }
@@ -434,11 +436,11 @@
   message.addEventListener('click', event => { if (event.target.closest('.email-verification-back')) showSignIn(''); });
   function showPasswordReset(text = '') { authTabs.hidden = true; form.hidden = true; resetForm.hidden = false; document.querySelector('.auth-reset').hidden = true; accountTitle.textContent = 'Set a new password'; accountIntro.textContent = 'Choose a new password for your customer account.'; message.textContent = text; if (!dialog.open) dialog.showModal(); document.querySelector('#auth-new-password').focus(); }
 
-  document.querySelector('#account-trigger').addEventListener('click', () => { dialog.showModal(); if (session?.user?.id) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); loadCustomerNotifications(); subscribeToOrders(); } });
+  document.querySelector('#account-trigger').addEventListener('click', () => { dialog.showModal(); if (session?.user?.id && !isAdminAccount()) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); loadCustomerNotifications(); subscribeToOrders(); } });
   function openCustomerMessagesFromHash() {
     if (!['#account-messages','#check-your-messages'].includes(window.location.hash)) return;
     if (!dialog.open) dialog.showModal();
-    if (session?.user?.id) {
+    if (session?.user?.id && !isAdminAccount()) {
       loadCustomerPrivateRequests();
       loadCustomerOrders();
       loadPendingCheckouts();
