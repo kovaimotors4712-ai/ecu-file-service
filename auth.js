@@ -162,6 +162,75 @@
     }
   }
 
+  function setupCustomerDashboard() {
+    const intro = document.querySelector('.account-intro');
+    if (!intro || document.querySelector('#customer-dashboard-nav')) return;
+    const definitions = [
+      { id: 'orders', label: 'My Orders', hint: 'File and software requests', selectors: ['#customer-orders'] },
+      { id: 'messages', label: 'Messages', hint: 'Private replies from our team', selectors: ['#customer-private-requests'] },
+      { id: 'payments', label: 'Payments', hint: 'Continue an unfinished checkout', selectors: ['#pending-checkouts'] },
+      { id: 'updates', label: 'Updates', hint: 'Order status and notifications', selectors: ['#customer-notifications'] }
+    ];
+    const nav = document.createElement('nav');
+    nav.id = 'customer-dashboard-nav';
+    nav.className = 'customer-dashboard-nav';
+    nav.setAttribute('aria-label', 'Your account sections');
+    const panels = document.createElement('div');
+    panels.id = 'customer-dashboard-panels';
+    panels.className = 'customer-dashboard-panels';
+    definitions.forEach((item, index) => {
+      const panel = document.createElement('section');
+      panel.className = 'customer-dashboard-panel';
+      panel.dataset.dashboardPanel = item.id;
+      panel.hidden = index !== 0;
+      item.selectors.forEach(selector => {
+        const existing = document.querySelector(selector);
+        if (existing) panel.append(existing);
+      });
+      panels.append(panel);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'customer-dashboard-tab';
+      button.dataset.dashboardTab = item.id;
+      button.setAttribute('aria-controls', 'customer-dashboard-panels');
+      button.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
+      button.innerHTML = '<span class="customer-dashboard-tab-title"></span><small></small><span class="customer-dashboard-tab-arrow" aria-hidden="true">›</span>';
+      button.querySelector('.customer-dashboard-tab-title').textContent = item.label;
+      button.querySelector('small').textContent = item.hint;
+      nav.append(button);
+    });
+    intro.after(nav, panels);
+    nav.addEventListener('click', event => {
+      const button = event.target.closest('[data-dashboard-tab]');
+      if (!button) return;
+      const active = button.dataset.dashboardTab;
+      nav.querySelectorAll('[data-dashboard-tab]').forEach(tab => {
+        const selected = tab === button;
+        tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+      });
+      panels.querySelectorAll('[data-dashboard-panel]').forEach(panel => {
+        panel.hidden = panel.dataset.dashboardPanel !== active;
+      });
+    });
+    const style = document.createElement('style');
+    style.id = 'customer-dashboard-mobile-styles';
+    style.textContent = `
+      .customer-dashboard-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:16px 0}
+      .customer-dashboard-tab{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;min-height:76px;padding:13px 34px 12px 13px;border:1px solid #e0e7dc;border-radius:9px;background:#fff;color:#17201e;text-align:left;cursor:pointer}
+      .customer-dashboard-tab[aria-selected="true"]{border-color:#8da94b;background:#f2f6e9;box-shadow:inset 3px 0 #8da94b}
+      .customer-dashboard-tab-title{font-size:13px;font-weight:750;line-height:1.25}
+      .customer-dashboard-tab small{font-size:10px;line-height:1.35;color:#6d786f}
+      .customer-dashboard-tab-arrow{position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:21px;color:#82934c}
+      .customer-dashboard-panel{min-width:0}
+      .customer-dashboard-panel[hidden],.customer-dashboard-nav[hidden],.customer-dashboard-panels[hidden]{display:none!important}
+      .customer-dashboard-panel>section,.customer-dashboard-panel>#customer-notifications{margin-top:8px}
+      .customer-dashboard-panel .customer-orders-head{gap:8px;flex-wrap:wrap}
+      .customer-dashboard-panel .customer-order-list{min-width:0}
+      @media(max-width:520px){.customer-dashboard-nav{gap:7px}.customer-dashboard-tab{min-height:72px;padding:11px 28px 10px 11px}.customer-dashboard-tab-title{font-size:12px}.customer-dashboard-tab small{font-size:9px}.customer-dashboard-tab-arrow{right:9px}}
+    `;
+    document.head.append(style);
+  }
+
   function isAdminAccount() { return session?.user?.app_metadata?.role === 'admin'; }
 
   function renderAccountState() {
@@ -178,6 +247,10 @@
     const signedIn = Boolean(email);
     const showEmailVerification = !signedIn && emailVerificationPending;
     const isAdmin = isAdminAccount();
+    const dashboardNav = document.querySelector('#customer-dashboard-nav');
+    const dashboardPanels = document.querySelector('#customer-dashboard-panels');
+    if (dashboardNav) dashboardNav.hidden = !signedIn || isAdmin;
+    if (dashboardPanels) dashboardPanels.hidden = !signedIn || isAdmin;
     const adminShortcut = document.querySelector('.admin-shortcut');
     if (adminShortcut) adminShortcut.hidden = !isAdmin;
     const triggerLabel = trigger?.querySelector('#account-trigger-label');
@@ -402,6 +475,7 @@
 
   const dialog = document.querySelector('#account-dialog');
   if (!dialog) return;
+  setupCustomerDashboard();
   const form = document.querySelector('#auth-form');
   const resetForm = document.querySelector('#auth-reset-form');
   const message = document.querySelector('.account-message');
