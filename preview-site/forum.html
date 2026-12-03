@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html { scroll-behavior: auto !important; }
+    body.forum-page { scroll-behavior: auto !important; }
+  </style>
+  <script>
+  (function () {
+    try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (_) {}
+    function resetForumScroll() {
+      if (!window.location.pathname.includes('/forum')) return;
+      // Preserve the account deep link used by workshop registration and scroll to sign-up.
+      if (window.location.hash === '#forum-account-panel') {
+        var accountPanel = document.getElementById('forum-account-panel');
+        if (accountPanel) {
+          accountPanel.scrollIntoView({ block: 'start', behavior: 'instant' });
+          return;
+        }
+      }
+      try {
+        if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (_) {}
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+      requestAnimationFrame(function () {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+      });
+      window.setTimeout(function () {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
+      }, 120);
+    }
+    document.addEventListener('DOMContentLoaded', resetForumScroll);
+    window.addEventListener('pageshow', resetForumScroll);
+    window.addEventListener('load', resetForumScroll);
+    window.addEventListener('hashchange', resetForumScroll);
+    // Some Android browser tabs restore their previous scroll after load handlers run.
+    [50, 150, 300, 600, 1000, 1800, 2800].forEach(function (delay) {
+      window.setTimeout(resetForumScroll, delay);
+    });
+  })();
+  </script>
+  <meta name="theme-color" content="#101a19">
+  <meta name="description" content="Join a global automotive workshop forum for ECU diagnostics, DTC fault codes, wiring diagrams, vehicle electrical faults and repair discussions. Read public topics and join with an account.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://ecufileservice.in/forum.html">
+  <meta property="og:title" content="Global Automotive Workshop Forum | ECU File Service India">
+  <meta property="og:description" content="Join a global automotive workshop forum for ECU diagnostics, DTC fault codes, wiring diagrams, vehicle electrical faults and repair discussions. Read public topics and join with an account.">
+  <meta property="og:url" content="https://ecufileservice.in/forum.html">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Global Automotive Workshop Forum | ECU File Service India">
+  <meta name="twitter:description" content="Join a global automotive workshop forum for ECU diagnostics, DTC fault codes, wiring diagrams, vehicle electrical faults and repair discussions. Read public topics and join with an account.">
+  <title>Global Automotive Workshop Forum | ECU File Service India</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "headline": "Global Automotive Forum for Car Owners and Workshops",
+    "description": "A moderated community for discussing ECU diagnostics, DTC fault codes, wiring diagrams, vehicle electrical faults and workshop repair.",
+    "mainEntityOfPage": "https://ecufileservice.in/forum.html",
+    "url": "https://ecufileservice.in/forum.html",
+    "inLanguage": "en-IN",
+    "publisher": {
+      "@type": "Organization",
+      "name": "ECU File Service India",
+      "url": "https://ecufileservice.in/"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=20261203-premium-brand-refresh">
+  <link rel="stylesheet" href="/forum.css?v=20261203-premium-brand-refresh">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Can visitors read forum discussions?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Public topics and replies can be read without signing in. Sign-in and a saved username are required to post, reply or chat."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What should I include when asking about a DTC?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Share the exact code, vehicle and engine details, symptoms, relevant live-data readings and the diagnostic checks already completed. Remove all customer-identifying information."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I upload an ECU file or wiring document?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. This forum beta supports text discussions only. Do not post binaries, private files, credentials or paid downloads."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Are forum replies guaranteed repair instructions?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Posts are community contributions, not official manufacturer instructions or a substitute for verified service information and safe workshop procedures."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": "https://ecufileservice.in/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Automotive Workshop Forum",
+        "item": "https://ecufileservice.in/forum.html"
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="forum-page">
+  <div class="announcement"><span class="status-dot"></span> COMMUNITY BETA · MODERATED WORKSHOP DISCUSSIONS <span class="announcement-right">SAFETY FIRST</span></div>
+  <header class="site-header forum-header">
+    <a class="brand" href="/" aria-label="ECU File Service India home"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 10h26v20H7z"/><path d="M12 15h5v10h-5zm11 0h5m-5 5h5m-5 5h5M3 15h4m-4 5h4m-4 5h4m26-10h4m-4 5h4m-4 5h4"/></svg></span><span class="brand-name">ECU File Service India <b>WORKSHOP COMMUNITY</b></span></a>
+    <nav class="desktop-nav" aria-label="Main navigation"><a href="/">File services</a><a href="/ecu-file-services.html">ECU services</a><a href="/guides.html">Guides</a><a href="/workshops.html">Find a workshop</a></nav>
+    <div class="forum-header-actions">    <a class="forum-home-link" href="/">Back to service</a>    <section class="forum-account panel" id="forum-account-panel" aria-labelledby="account-heading">
+      <div class="section-heading">
+        <div><p class="forum-kicker"><span></span> YOUR ACCOUNT</p><h2 id="account-heading">Sign in to join the chat</h2></div>
+        <span id="account-state" class="state-pill">Not signed in</span>
+      </div>
+      <p class="muted">The forum uses your existing ECU File Service India account. Your email and customer files are not displayed publicly.</p>
+      <form id="forum-auth-form" class="forum-auth-form">
+        <label>Email address<input id="forum-auth-email" type="email" autocomplete="email" required maxlength="254"></label>
+        <label>Password<input id="forum-auth-password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label>
+        <div class="auth-actions">
+          <button type="submit" class="button button-lime" id="forum-sign-in">Sign in</button>
+          <button type="button" class="button button-outline" id="forum-sign-up">Create account</button>
+          <button type="button" class="button button-outline" id="forum-sign-out" hidden>Sign out</button>
+        </div>
+      </form>
+      <p id="forum-auth-message" class="status-message" aria-live="polite"></p>
+    </section></div>
+  </header>
+
+  <section class="panel live-chat-panel" id="live-chat" aria-labelledby="live-chat-heading">
+        <div class="section-heading"><div><p class="forum-kicker"><span></span> LIVE WORKSHOP CHAT</p><h2 id="live-chat-heading">Community live desk</h2></div><span class="state-pill"><span class="live-pulse"></span> Refreshes automatically</span></div>
+        <p class="muted">Chat with signed-in community members. Detailed DTC, ECU, wiring and tooling messages are automatically classified into searchable Workshop Topics when a matching category is found. Short or unclear messages stay in chat. The Community Assistant is explicitly labelled when it responds.</p>
+        <div class="forum-chat-toolbar"><span class="state-pill">Recent community messages</span><span class="muted">Reply directly to a member's message.</span></div>
+        <label class="search-label" for="forum-chat-search">Search all live chat messages<input id="forum-chat-search" type="search" maxlength="100" placeholder="Search"></label>
+        <p class="muted">Search works across saved public chat messages, not only the messages currently visible on screen.</p>
+        <div id="forum-chat-search-results" class="forum-chat-search-results" aria-live="polite" hidden></div>
+        <div id="forum-chat-list" class="forum-chat-list" aria-live="polite"><p class="muted">Loading recent messages…</p></div>
+        <div id="forum-chat-reply-context" class="forum-chat-reply-context" hidden></div>
+        <form id="forum-chat-form" class="forum-chat-form">
+          <label for="forum-chat-input">Message to the workshop community<textarea id="forum-chat-input" rows="2" maxlength="1200" placeholder="Ask a concise diagnostic question. Never share VINs, passwords or customer data." required></textarea></label>
+          <div class="forum-chat-actions"><small id="forum-chat-status" class="muted">Sign in to post. Public messages are visible to visitors.</small><button type="submit" class="button button-lime" id="forum-chat-send" disabled>Send message ↗</button></div>
+        </form>
+      </section>
+
+    <section class="forum-workspace">
+      <aside class="forum-sidebar">
+        <div class="panel">
+          <p class="forum-kicker"><span></span> COMMUNITY RULES</p>
+          <ul class="forum-rules">
+            <li>Share test results and exact vehicle/ECU context.</li>
+            <li>Remove customer names, phone numbers, VINs and registration details.</li>
+            <li>Never post passwords, API keys, private download links or paid files.</li>
+            <li>Use manufacturer procedures for SRS, high-voltage and anti-theft work.</li>
+            <li>No piracy, unsafe bypass instructions, harassment or spam.</li>
+          </ul>
+          <a class="guide-reference" href="/guides.html">Read workshop safety guidance ↗</a>
+        </div>
+        <div class="panel forum-ad-panel" id="forum-sidebar-ad-slot" hidden aria-label="Sponsored workshop resources">
+          <p class="forum-kicker"><span></span> PARTNER SPOTLIGHT</p>
+          <div id="forum-sidebar-ad-content"></div>
+          <a class="guide-reference" href="/advertise.html">Advertise to workshop professionals ↗</a>
+        </div>
+        <div class="panel trust-panel">
+          <p class="forum-kicker"><span></span> MODERATION</p>
+          <p class="muted">Report suspected abuse or unsafe advice. Reports are private to the reporter and authorized moderators.</p>
+        </div>
+      </aside>
+
+      <section class="forum-content" aria-labelledby="topics-heading">
+        <div class="panel topics-panel">
+          <div class="section-heading topics-title-row">
+            <div><p class="forum-kicker"><span></span> DISCUSSION BOARD</p><h2 id="topics-heading">Workshop topics</h2></div>
+            <button type="button" id="forum-new-topic-toggle" class="button button-lime" disabled>New topic</button>
+          </div>
+          <div class="forum-filters">
+            <label class="search-label">Search discussions<input id="forum-search" type="search" placeholder="DTC, ECU family, symptoms…" maxlength="120"></label>
+            <label>Category<select id="forum-category-filter"><option value="">All categories</option></select></label>
+            <label>Topic status<select id="forum-status-filter"><option value="all">All topics</option><option value="unanswered">Unanswered only</option><option value="unsolved">Unsolved topics</option><option value="solved">Solved topics</option></select></label>
+          </div>
+          <p id="forum-topics-message" class="status-message" aria-live="polite">Loading community topics…</p>
+          <div id="forum-topic-list" class="forum-topic-list" aria-live="polite"></div>
+          <button type="button" id="forum-load-topics" class="button button-outline" hidden>Refresh topics</button>
+        </div>
+
+        <section class="panel new-topic-panel" id="forum-new-topic-panel" hidden aria-labelledby="new-topic-heading">
+          <div class="section-heading"><div><p class="forum-kicker"><span></span> START A DISCUSSION</p><h2 id="new-topic-heading">Create a topic</h2></div><button type="button" id="forum-cancel-topic" class="plain-close" aria-label="Cancel new topic">Cancel</button></div>
+          <form id="forum-new-topic-form">
+            <label>Category<select id="forum-new-topic-category" required></select></label>
+            <label>Title<input id="forum-new-topic-title" minlength="8" maxlength="160" required placeholder="Vehicle + ECU + observed symptom"></label>
+            <label>Details<textarea id="forum-new-topic-body" minlength="20" maxlength="12000" rows="7" required placeholder="Describe tests performed, relevant readings and what you need help understanding. Exclude customer-identifying information."></textarea></label>
+            <p class="muted">Do not upload binaries, private files or credentials. Only text discussions are supported in this beta.</p>
+            <button type="submit" class="button button-lime">Publish topic</button>
+          </form>
+          <p id="forum-create-message" class="status-message" aria-live="polite"></p>
+        </section>
+
+        <section class="panel forum-thread-panel" id="forum-thread-panel" hidden aria-labelledby="forum-thread-title">
+          <div class="section-heading thread-heading"><button type="button" id="forum-back-topics" class="button button-outline">← All topics</button><button type="button" id="forum-report-topic" class="plain-report">Report topic</button></div>
+          <p id="forum-thread-category" class="forum-kicker"><span></span> TOPIC</p>
+          <h2 id="forum-thread-title"></h2>
+          <p id="forum-thread-meta" class="muted"></p>
+          <div id="forum-thread-body" class="thread-body"></div>
+          <div class="thread-divider"></div>
+          <div class="section-heading"><div><p class="forum-kicker"><span></span> REPLIES</p><h3>Workshop responses</h3></div><span id="forum-reply-count" class="state-pill">0 replies</span></div>
+          <p id="forum-replies-message" class="status-message" aria-live="polite"></p>
+          <div id="forum-reply-list" class="forum-reply-list"></div>
+          <form id="forum-reply-form" class="forum-reply-form" hidden>
+            <label>Your reply<textarea id="forum-reply-body" minlength="2" maxlength="8000" rows="4" required placeholder="Keep it respectful, specific and safety-first."></textarea></label>
+            <button type="submit" class="button button-lime">Post reply</button>
+          </form>
+          <p id="forum-reply-form-message" class="status-message" aria-live="polite"></p>
+        </section>
+      </section>
+    </section>
+    <p class="forum-disclaimer">Community posts are user-generated and are not manufacturer-approved repair instructions. Verify specifications and safe procedures with authoritative service information. Emissions and safety-system work must comply with applicable law.</p>
+
+    <section class="forum-hero" id="forum-welcome">
+      <p class="forum-kicker"><span></span> AUTOMOTIVE TECHNICIAN COMMUNITY</p>
+      <h1>Automotive Forum for Car Owners<br><span>and Workshops worldwide.</span></h1>
+      <p>Share safe, evidence-led workshop knowledge about DTCs, ECU identification, wiring and repair workflows. Protect customer data and follow vehicle-manufacturer procedures.</p>
+      <div class="forum-hero-meta"><span>Public reading</span><span>Sign-in required to post</span><span>Moderated discussions</span></div>
+    </section>
+
+
+
+    <section class="panel forum-seo-guide" aria-labelledby="forum-guide-heading">
+      <p class="forum-kicker"><span></span> AUTOMOTIVE DISCUSSION GUIDE</p>
+      <h2 id="forum-guide-heading">What can you discuss in this automotive forum?</h2>
+      <p>Use this moderated automotive forum to ask clear, evidence-led questions about vehicle faults and repair. Car owners, technicians and workshops can discuss symptoms, diagnostic trouble codes (DTCs), ECU identification, wiring checks, vehicle electrical systems and workshop procedures. Public topics can be read by visitors; an account and saved username are required to post.</p>
+      <h3>Choose the right discussion category</h3>
+      <ul>
+        <li><strong>ECU and engine management:</strong> ECU identification, communication issues, sensor readings and engine-control fault diagnosis.</li>
+        <li><strong>DTC faults and symptoms:</strong> fault-code meaning, symptoms, freeze-frame context and checks already completed.</li>
+        <li><strong>Wiring and electrical:</strong> connector checks, power and ground measurements, circuit testing and wiring-diagram questions.</li>
+        <li><strong>Airbag and dashboard:</strong> instrument-cluster and SRS diagnostic questions, with manufacturer safety procedures followed.</li>
+        <li><strong>Workshop tools and repair:</strong> diagnostic-tool use, test methods and repair workflow questions.</li>
+      </ul>
+      <h3>How to get a useful technical answer</h3>
+      <p>Include the vehicle make, model, year, engine or fuel type where relevant, the ECU label or part number when known, the exact DTC, symptoms, measured values and tests already performed. Separate confirmed measurements from assumptions. Do not guess specifications or treat another vehicle's values as universal.</p>
+      <h3>Community posting and moderation</h3>
+      <p>Sign in and set a member username before creating a topic, replying or using live chat. Keep discussions respectful and focused on diagnosis. Use the report control for suspected abuse or unsafe advice; authorized moderators review reports. Community posts are user-generated and are not manufacturer-approved repair instructions.</p>
+      <h3>Protect customer and vehicle information</h3>
+      <p>Never publish customer names, phone numbers, email addresses, VINs, registration numbers, passwords, API keys, private download links or paid files. Do not upload binary ECU files or credentials. Follow manufacturer procedures and applicable law for SRS, high-voltage, anti-theft and emissions-related work.</p>
+      <h3>Related ECU and vehicle resources</h3>
+      <p>For a service request, visit <a href="/ecu-file-services.html">ECU file services</a>. For fault-code support, see <a href="/car-diagnostic-help.html">car diagnostic help</a> and <a href="/car-electrical-diagnostics.html">car electrical diagnostics</a>. You can also browse <a href="/guides.html">automotive guides</a> or search the <a href="/workshops.html">workshop directory</a>.</p>
+      <h3>Frequently asked questions</h3>
+      <h4>Can visitors read forum discussions?</h4>
+      <p>Yes. Public topics and replies can be read without signing in. Sign-in and a saved username are required to post, reply or chat.</p>
+      <h4>What should I include when asking about a DTC?</h4>
+      <p>Share the exact code, vehicle and engine details, symptoms, relevant live-data readings and the diagnostic checks already completed. Remove all customer-identifying information.</p>
+      <h4>Can I upload an ECU file or wiring document?</h4>
+      <p>No. This forum beta supports text discussions only. Do not post binaries, private files, credentials or paid downloads.</p>
+      <h4>Are forum replies guaranteed repair instructions?</h4>
+      <p>No. Posts are community contributions, not official manufacturer instructions or a substitute for verified service information and safe workshop procedures.</p>
+    </section>
+
+    <section class="forum-profile panel" id="forum-username-panel" hidden aria-labelledby="username-heading">
+      <div class="section-heading"><div><p class="forum-kicker"><span></span> MEMBER USERNAME</p><h2 id="username-heading">Set your username</h2></div></div>
+      <p class="muted" id="forum-username-help">All members must save a username before posting, replying or chatting.</p>
+      <form id="forum-username-form" class="profile-form">
+        <label>Username<input id="forum-display-name" minlength="2" maxlength="32" autocomplete="nickname" required></label>
+        <button type="submit" class="button button-lime">Save username</button>
+      </form>
+      <p id="forum-username-message" class="status-message" aria-live="polite"></p>
+    </section>
+
+    <section class="panel forum-moderation-panel" id="forum-moderation-panel" hidden aria-labelledby="forum-moderation-heading">
+      <div class="section-heading"><div><p class="forum-kicker"><span></span> MODERATION</p><h2 id="forum-moderation-heading">Open reports</h2></div><button type="button" id="forum-refresh-reports" class="button button-outline">Refresh reports</button></div>
+      <p class="muted">This panel is available only to accounts with an admin or moderator role. Review reports before hiding content or locking a discussion.</p>
+      <p id="forum-moderation-message" class="status-message" aria-live="polite"></p>
+      <div id="forum-moderation-list" class="forum-topic-list"></div>
+    </section>
+
+    <section class="panel forum-requests-panel" id="forum-requests-panel" aria-labelledby="forum-requests-heading">
+<div class="section-heading"><div><p class="forum-kicker"><span></span> PRIVATE REQUESTS TO OUR TEAM</p><h2 id="forum-requests-heading">Customer requests & suggestions</h2></div><span class="state-pill">Private to you + admin</span></div>
+<p class="muted">Send a service requirement, feature idea, complaint or suggestion directly to the admin. These requests are visible only to you and authorized admins/moderators.</p>
+<div class="forum-request-cards">
+<article class="forum-request-type-card" id="request-suggestion"><span class="request-card-number">01</span><h3>Suggestions & general requirements</h3><p>Website feedback, service questions, complaints or general ideas.</p><form class="forum-request-form" data-request-type="suggestion"><label>Subject<input name="title" minlength="4" maxlength="120" required placeholder="What would you like us to improve?"></label><label>Details<textarea name="body" minlength="10" maxlength="4000" rows="3" required placeholder="Describe your suggestion or requirement"></textarea></label><button type="submit" class="button button-lime" disabled>Send suggestion ↗</button></form></article>
+<article class="forum-request-type-card" id="request-software"><span class="request-card-number">02</span><h3>Software requirements</h3><p>Tell us which software, utility, version or ECU coverage you need.</p><form class="forum-request-form" data-request-type="software_requirement"><label>Software / ECU name<input name="title" minlength="4" maxlength="120" required placeholder="Software, tool or ECU family"></label><label>Requirement details<textarea name="body" minlength="10" maxlength="4000" rows="3" required placeholder="Version, supported ECU/vehicle, preferred format and any compatibility details"></textarea></label><button type="submit" class="button button-lime" disabled>Send software request ↗</button></form></article>
+<article class="forum-request-type-card" id="request-wiring"><span class="request-card-number">03</span><h3>Wiring diagram requirements</h3><p>Request a wiring diagram by vehicle, model year and ECU/connector details.</p><form class="forum-request-form" data-request-type="wiring_diagram"><label>Vehicle / ECU<input name="title" minlength="4" maxlength="120" required placeholder="Make, model, year or ECU part number"></label><label>Diagram details<textarea name="body" minlength="10" maxlength="4000" rows="3" required placeholder="Specify connector, pinout or wiring section required. Do not include customer personal data."></textarea></label><button type="submit" class="button button-lime" disabled>Send diagram request ↗</button></form></article>
+</div>
+<p id="forum-request-message" class="status-message" aria-live="polite">Sign in to send a private request.</p>
+<div class="forum-request-list-heading"><h3>Request history</h3><button type="button" class="button button-outline" id="forum-request-refresh">Refresh</button></div>
+<div id="forum-request-list" class="forum-request-list" aria-live="polite"><p class="muted">Sign in to view requests.</p></div></section>
+
+  </main>
+
+  <footer class="site-footer forum-footer">
+    <a class="brand footer-brand" href="/"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 10h26v20H7z"/><path d="M12 15h5v10h-5zm11 0h5m-5 5h5m-5 5h5M3 15h4m-4 5h4m-4 5h4m26-10h4m-4 5h4m-4 5h4"/></svg></span><span class="brand-name">ECU File Service India <b>WORKSHOP COMMUNITY</b></span></a>
+    <span class="footer-copy">Respectful discussion. Verified evidence. Safer repairs.</span>
+    <nav class="footer-links" aria-label="Reference links"><a href="/">File services</a><a href="/guides.html">Diagnostic guides</a><a href="/contact.html">International workshop support</a></nav>
+    <span class="footer-right">© <span id="forum-year">2026</span> ECU File Service India</span>
+  </footer>
+  <script src="/supabase.js"></script>
+  <script src="/auth.js?v=20261023-customer-archive"></script>
+  <script>
+(function(){
+ try{
+  const params=new URLSearchParams(window.location.search);
+  const product=(params.get('purchase')||'').trim().slice(0,120);
+  const price=(params.get('price')||'').trim().slice(0,40);
+  if(!product)return;
+  const form=document.querySelector('.forum-request-form[data-request-type="software_requirement"]');
+  if(!form)return;
+  const title=form.querySelector('[name="title"]');
+  const body=form.querySelector('[name="body"]');
+  if(title&&!title.value)title.value='Purchase enquiry: '+product;
+  if(body&&!body.value)body.value='I am requesting this software. Please confirm availability, compatibility and licence terms. If approved, please send me your official payment link; I will pay through that link.\nSoftware: '+product+(price?'\nListed price: '+price:'')+'\nPlease do not process this as a purchase until I receive the payment link and complete payment.';
+  const heading=document.getElementById('request-software');
+  if(heading)heading.setAttribute('data-purchase-enquiry','true');
+ }catch(_){}
+})();
+</script>
+<script src="/forum.js?v=20261119-editorial-labels"></script>
+</body>
+</html>
