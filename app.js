@@ -158,7 +158,7 @@
       category,
       vehicleBrand: String(data.get('brand') || '').trim(), vehicleType: String(data.get('vehicleType') || '').trim(), vehicleModel: String(data.get('vehicleModel') || '').trim(), vehicleYear: String(data.get('year') || '').trim(),
       ecuManufacturer: isEcu ? String(data.get('ecuManufacturer') || '').trim() : '', ecuModel: isEcu ? String(data.get('ecuModel') || '').trim() : '', readingTool: isEcu ? String(data.get('readingTool') || '').trim() : '',
-      selectedServices: data.getAll('service'), moduleDetails: category === 'AIRBAG' ? String(data.get('moduleDetails') || '').trim() : '', notes: String(data.get('notes') || '').trim(), contactName: String(data.get('name') || '').trim(), contactPhone: String(data.get('phone') || '').trim(), contactEmail: String(data.get('email') || '').trim()
+      selectedServices: [...data.getAll('service'), ...(isEcu && String(data.get('tuningStage') || '').trim() ? [String(data.get('tuningStage')).trim()] : [])], moduleDetails: category === 'AIRBAG' ? String(data.get('moduleDetails') || '').trim() : '', notes: String(data.get('notes') || '').trim(), contactName: String(data.get('name') || '').trim(), contactPhone: String(data.get('phone') || '').trim(), contactEmail: String(data.get('email') || '').trim()
     };
   }
 
@@ -277,7 +277,7 @@
   vehicleTypeSelect?.addEventListener('change',()=>{pendingCheckoutAttemptId=null;const allowed=brandsForCurrentVehicleType();if(brandInput.value && brands.includes(brandInput.value) && !allowed.includes(brandInput.value)){brandInput.value='';if(vehicleModelInput)vehicleModelInput.value='';}renderBrands(brandInput.value);renderModelSuggestions();updateSummary();});
   brandInput.addEventListener('change',()=>{pendingCheckoutAttemptId=null;renderModelSuggestions();});
   document.querySelectorAll('input[name="category"]').forEach(radio=>radio.addEventListener('change',()=>{document.querySelectorAll('.choice-card').forEach(card=>card.classList.toggle('selected',card.querySelector('input')?.checked));fileStagedInStorage=false;activeIntent=null;pendingCheckoutAttemptId=null;originalFileSha256='';updateSummary();}));
-  document.querySelectorAll('input[name="service"],#vehicle-type,#vehicle-model,#vehicle-year,#ecu-maker,#ecu-model,#reading-tool,#customer-name,#customer-phone,#customer-email,#request-notes,#airbag-module-details').forEach(el=>el.addEventListener('input',()=>{pendingCheckoutAttemptId=null;updateSummary();}));
+  document.querySelectorAll('input[name="service"],#tuning-stage,#vehicle-type,#vehicle-model,#vehicle-year,#ecu-maker,#ecu-model,#reading-tool,#customer-name,#customer-phone,#customer-email,#request-notes,#airbag-module-details').forEach(el=>el.addEventListener('input',()=>{pendingCheckoutAttemptId=null;updateSummary();}));
   const readWriteGuideLink = document.querySelector('#ecu-read-write-guide');
   readWriteGuideLink?.addEventListener('click', () => {
     const searchTerms = [
@@ -414,6 +414,7 @@
     document.querySelectorAll('input[name="category"]').forEach(r=>r.checked=r.value===req.category);
     document.querySelectorAll('.choice-card').forEach(card=>card.classList.toggle('selected',card.querySelector('input')?.checked));
     document.querySelectorAll('input[name="service"]').forEach(cb=>cb.checked=(req.selectedServices||[]).includes(cb.value));
+    const tuningStage=document.getElementById('tuning-stage');if(tuningStage)tuningStage.value=(req.selectedServices||[]).find(value=>['Stage 1 Tuning','Stage 1 Economy Tuning','Stage 1+ Custom Tuning','Stage 2 Hardware-Supported Tuning','Custom ECU Calibration'].includes(value))||'';
     fileStagedInStorage=true;
     originalFileSha256=intent.original_sha256||'';
     paymentRecoveryRequired=Boolean(intent.payment_provider&&intent.provider_order_id);
