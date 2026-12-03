@@ -330,6 +330,7 @@
 
   function stableCheckoutData(value) {
     const data = { ...value };
+    delete data.serviceDisplayLabels;
     const yearText = String(data.vehicleYear ?? '').trim();
     data.vehicleYear = yearText ? Number(yearText) : null;
     for (const key of ['ecuManufacturer','ecuModel','readingTool','notes']) data[key] = data[key] ? String(data[key]).trim() : null;
