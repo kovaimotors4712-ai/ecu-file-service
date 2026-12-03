@@ -145,7 +145,7 @@
       if (!realtimeClient) realtimeClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
       try { realtimeClient.realtime.setAuth(token); } catch {}
       ordersChannel = realtimeClient.channel(`customer-orders-${customerId}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `customer_id=eq.${customerId}` }, () => loadCustomerOrders())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `customer_id=eq.${customerId}` }, () => { loadCustomerOrders(); loadCustomerNotifications(); })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `customer_id=eq.${customerId}` }, () => loadCustomerNotifications())
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `customer_id=eq.${customerId}` }, () => loadCustomerNotifications())
         .subscribe((status, error) => {
