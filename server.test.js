@@ -708,6 +708,18 @@ test('identical file and vehicle submissions create independent checkout intents
   assert.equal(state.intents.size, 3);
 });
 
+test('checkout accepts supported ECU tuning profiles and rejects unknown profiles', async () => {
+  const stageOne = await createAndStageIntent({ selectedServices:['Stage 1 Tuning'] });
+  assert.deepEqual(stageOne.request.selectedServices, ['Stage 1 Tuning']);
+  const economy = await createAndStageIntent({ selectedServices:['Stage 1 Economy Tuning'] });
+  assert.deepEqual(economy.request.selectedServices, ['Stage 1 Economy Tuning']);
+  const invalidRequest = customerRequest().request;
+  invalidRequest.selectedServices = ['Stage 4 Tuning'];
+  const invalid = await call('/api/checkout/intents', { method:'POST', token:tokens.customer, body:{ request:invalidRequest, clientAttemptId:crypto.randomUUID() } });
+  assert.equal(invalid.response.status, 400);
+  assert.match(invalid.payload.error, /valid ECU file service/i);
+});
+
 async function paidRazorpayIntent(overrides = {}) {
   const created = await createAndStageIntent(overrides);
   const paymentOrder = await call('/api/payment/create-order', { method:'POST', token:tokens.customer, body:{ intentId:created.intentId } });
