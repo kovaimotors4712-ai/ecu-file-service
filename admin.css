@@ -371,3 +371,311 @@
 .admin-folder-content .pricing-settings p{font-size:12px;line-height:1.55}
 @media(max-width:760px){.admin-folder-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-folder-shortcut{min-height:42px;padding:9px;font-size:11px}}
 @media(max-width:380px){.admin-folder-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Premium Operations Command Center — presentation-only refresh.
+   Keeps existing dashboard markup, event handlers, APIs and workflows intact. */
+.admin-body{
+  background:#f4f7f4;
+  color:#26342d;
+}
+.admin-header{
+  background:#26352e;
+  border-bottom:1px solid #35483d;
+}
+.admin-label{color:#b5cbb9}
+.admin-main{
+  max-width:1320px;
+  padding-top:34px;
+}
+.admin-title{
+  align-items:center;
+  margin:0 0 22px;
+  padding:26px 28px;
+  border:1px solid #dce7de;
+  border-radius:16px;
+  background:linear-gradient(125deg,#ffffff 0%,#f1f6f1 100%);
+  box-shadow:0 8px 26px rgba(37,57,44,.045);
+}
+.admin-title h1{
+  color:#26372e;
+  font-size:clamp(27px,3vw,34px);
+  letter-spacing:-.045em;
+}
+.admin-title p{
+  max-width:700px;
+  color:#68766d;
+  font-size:13px;
+  line-height:1.7;
+}
+.admin-title .form-kicker,
+.admin-folder-content .form-kicker{
+  color:#668674;
+}
+.admin-title>#refresh-orders.button-ghost{
+  min-height:44px;
+  padding:11px 16px;
+  border:1px solid #cbd9ce;
+  border-radius:9px;
+  background:#fff;
+  color:#30483a;
+}
+.admin-title>#refresh-orders.button-ghost:hover{
+  border-color:#91ad99;
+  background:#edf4ee;
+}
+.admin-folder-nav{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin:0 0 18px;
+}
+.admin-folder-shortcut{
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-content:start;
+  align-items:center;
+  min-height:88px;
+  padding:16px 17px 30px;
+  border:1px solid #dce6de;
+  border-radius:13px;
+  background:#fff;
+  color:#2d4034;
+  box-shadow:0 3px 12px rgba(35,57,43,.035);
+  font-size:13px;
+  font-weight:750;
+  transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+.admin-folder-shortcut:after{
+  position:absolute;
+  left:17px;
+  bottom:12px;
+  color:#829087;
+  font-size:10px;
+  font-weight:500;
+  line-height:1.35;
+}
+.admin-folder-shortcut:nth-child(1):after{content:"Your daily work queue and alerts"}
+.admin-folder-shortcut:nth-child(2):after{content:"Accounts, roles and member access"}
+.admin-folder-shortcut:nth-child(3):after{content:"File orders, payments and delivery"}
+.admin-folder-shortcut:nth-child(4):after{content:"Private customer questions"}
+.admin-folder-shortcut:nth-child(5):after{content:"Software requests, quotes and delivery"}
+.admin-folder-shortcut:nth-child(6):after{content:"Manage the software catalogue"}
+.admin-folder-shortcut:nth-child(7):after{content:"Banners, offers and announcements"}
+.admin-folder-shortcut:nth-child(8):after{content:"Forum posts and content safety"}
+.admin-folder-shortcut:nth-child(9):after{content:"Pricing, page text and SEO settings"}
+.admin-folder-shortcut:hover{
+  transform:translateY(-2px);
+  border-color:#a9c1ae;
+  background:#f7faf7;
+  box-shadow:0 8px 20px rgba(35,57,43,.075);
+}
+.admin-folder-shortcut:focus-visible,
+.admin-folder>summary:focus-visible{
+  outline:3px solid #91b19a;
+  outline-offset:3px;
+}
+.admin-folder-shortcut:first-child{
+  border-color:#a9c2ae;
+  background:#edf5ee;
+}
+.admin-folder-shortcut:first-child:after{color:#617b69}
+.admin-folder-badge{
+  min-width:25px;
+  height:25px;
+  border:1px solid #d5e4d8;
+  background:#eaf2eb;
+  color:#3d654b;
+}
+.admin-folder-grid{gap:12px}
+.admin-folder{
+  border:1px solid #dce6de;
+  border-radius:13px;
+  background:#fff;
+  box-shadow:0 3px 14px rgba(35,57,43,.035);
+}
+.admin-folder>summary{
+  min-height:58px;
+  padding:16px 19px;
+  background:#fff;
+  color:#2e4035;
+  font-size:14px;
+  box-shadow:none;
+}
+.admin-folder>summary:after{color:#6f9279}
+.admin-folder[open]>summary{
+  border-bottom:1px solid #e1eae3;
+  background:#f1f6f1;
+}
+.admin-folder-content{
+  padding:18px;
+  gap:16px;
+}
+.admin-folder-content>.pricing-settings{
+  border:1px solid #e1e9e2;
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 2px 8px rgba(35,57,43,.025);
+}
+.admin-folder-content .pricing-settings h2,
+.admin-folder-content .admin-notifications-panel h2{
+  color:#2b4033;
+  letter-spacing:-.025em;
+}
+.admin-folder-content .pricing-settings p,
+.admin-folder-content .admin-notifications-panel p{
+  color:#68776d;
+}
+.admin-notifications-panel{
+  padding:22px;
+  border:1px solid #d8e6da;
+  border-radius:13px;
+  background:linear-gradient(135deg,#f0f6f0 0%,#fbfdfb 100%);
+}
+.admin-notifications-panel h2{font-size:22px}
+.admin-notification-row{
+  min-height:50px;
+  padding:13px 15px;
+  border:1px solid #dfe8e0;
+  border-radius:9px;
+  background:#fff;
+  color:#304438;
+}
+.admin-notification-row:hover{
+  border-color:#aac2af;
+  background:#f7faf7;
+}
+.admin-notification-row strong{
+  background:#e9f2ea;
+  color:#3e684b;
+}
+.admin-stats .admin-stat-card,
+.admin-stats div{
+  border-color:#dfe8e1;
+  border-radius:11px;
+  background:#fff;
+  box-shadow:0 2px 9px rgba(35,57,43,.025);
+}
+.admin-stats .admin-stat-card:hover{
+  border-color:#a8c0ad;
+  background:#f3f8f3;
+}
+.admin-stats small{color:#748278}
+.admin-stats b{color:#2c4034}
+.admin-order{
+  border-color:#e0e8e1;
+  border-radius:12px;
+  box-shadow:0 3px 12px rgba(35,57,43,.04);
+}
+.admin-order-head{border-bottom-color:#e8eee9}
+.admin-order-id,.admin-file-info span{color:#62856d}
+.admin-order-grid div{
+  border-color:#e3ebe4;
+  border-radius:8px;
+  background:#f5f8f5;
+}
+.admin-files-box{
+  border-color:#e0e9e1;
+  border-radius:9px;
+  background:#f7faf7;
+}
+.admin-file-row{
+  border-color:#e4ebe5;
+  border-radius:8px;
+}
+.admin-status-badge{
+  border-color:#d7e6d9;
+  background:#edf5ee;
+  color:#42684c;
+}
+.admin-request-card{
+  border-color:#e0e9e1;
+  border-radius:11px;
+  background:#fff;
+}
+.admin-request-customer{
+  border-color:#dce8de!important;
+  background:#f3f8f4!important;
+}
+.admin-request-reply,
+.admin-request-status,
+.admin-main input:not([type="checkbox"]):not([type="hidden"]):not([type="file"]),
+.admin-main select,
+.admin-main textarea{
+  border-color:#d7e2d9;
+}
+.admin-main input:focus,
+.admin-main select:focus,
+.admin-main textarea:focus{
+  border-color:#82a18a;
+  outline:2px solid rgba(130,161,138,.16);
+  outline-offset:1px;
+}
+.admin-main .button-dark{
+  border-color:#3e604a;
+  background:#3e604a;
+  color:#fff;
+}
+.admin-main .button-dark:hover{
+  border-color:#314e3b;
+  background:#314e3b;
+}
+.admin-main .button-ghost{
+  border-color:#cbd9ce;
+  background:#fff;
+  color:#354b3c;
+}
+.admin-main .button-ghost:hover{
+  border-color:#9db7a3;
+  background:#f0f6f1;
+}
+.admin-software-form-details{
+  border-color:#dce7de;
+  border-radius:11px;
+  background:#f7faf7;
+}
+.admin-software-form-details>summary{color:#304638}
+.admin-member-metric{
+  border-color:#dce7de;
+  background:#f5f9f5;
+}
+.admin-member-metric strong{color:#365b42}
+.admin-empty{
+  border-color:#e0e9e1;
+  border-radius:10px;
+  background:#fbfdfb;
+}
+.admin-login{
+  border-color:#dce7de;
+  border-radius:14px;
+  box-shadow:0 14px 38px rgba(35,57,43,.07);
+}
+.admin-login input:focus{border-color:#82a18a}
+@media(max-width:760px){
+  .admin-main{padding:20px 4% 48px}
+  .admin-title{
+    align-items:flex-start;
+    padding:20px 18px;
+    border-radius:13px;
+  }
+  .admin-folder-nav{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:9px;
+  }
+  .admin-folder-shortcut{
+    min-height:82px;
+    padding:13px 12px 29px;
+    font-size:12px;
+  }
+  .admin-folder-shortcut:after{
+    left:12px;
+    bottom:10px;
+    font-size:9px;
+  }
+  .admin-folder-content{padding:12px}
+  .admin-notifications-panel{padding:15px}
+}
+@media(max-width:380px){
+  .admin-folder-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-folder-shortcut{font-size:11px}
+}
