@@ -2524,6 +2524,16 @@ test('forum and airbag public pages include home-to-page breadcrumb structured d
 
 
 
+test('admin dashboard separates software orders and identifies the requesting member', () => {
+  const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  assert.match(admin, /key:'softwareOrders',title:'Software Orders'/);
+  assert.match(admin, /id="admin-software-orders-list"/);
+  assert.match(admin, /memberUsers\.find\(user=>user\.id===row\.user_id\)/);
+  assert.match(admin, /Customer: /);
+  assert.match(admin, /Manage quote, payment & delivery/);
+  assert.match(admin, /softwareRows\.sort\(\(a,b\)=>new Date\(b\.created_at/);
+});
+
 test('member account exposes private request history with an existing refresh workflow', () => {
   const homePage = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
