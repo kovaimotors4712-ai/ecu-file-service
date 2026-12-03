@@ -1227,8 +1227,8 @@ test('admin can explicitly set Possible status', async () => {
   const result = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Possible' } });
   assert.equal(result.response.status,200);
   assert.equal(result.payload.order.status,'Possible');
-  assert.equal([...state.notifications.values()].filter(item=>item.order_id===orderId).length,1);
-  assert.match([...state.notifications.values()].find(item=>item.order_id===orderId).message,/Possible/);
+  const statusNotifications=[...state.notifications.values()].filter(item=>item.order_id===orderId&&/status has been updated to: Possible/.test(item.message));
+  assert.equal(statusNotifications.length,1);
 });
 
 test('admin cannot mark an order Completed before a processed file exists', async () => {
