@@ -304,6 +304,9 @@ function normalizePaymentRequest(value) {
   if (category === 'AIRBAG' && year === null) throw new Error('Year is required for Airbag Crash Clear requests.');
   if (category === 'AIRBAG' && (services.length !== 1 || services[0] !== 'Crash Clear')) throw new Error('Airbag requests support Crash Clear only.');
   if (category === 'ECU' && (services.length === 0 || services.some(service => !allowedEcuServices.includes(service)))) throw new Error('Select a valid ECU file service.');
+  const tuningStage = clean(value?.tuningStage);
+  const allowedTuningStages = ['Stage 1', 'Stage 1 Economy', 'Stage 1+', 'Stage 2', 'Custom Calibration'];
+  if (category === 'ECU' && services.includes('Stage Tuning') && !allowedTuningStages.includes(tuningStage)) throw new Error('Choose a valid Stage Tuning option.');
   const isEcu = category === 'ECU';
   const result = {
     category,
@@ -314,7 +317,7 @@ function normalizePaymentRequest(value) {
     moduleDetails: category === 'AIRBAG' ? clean(value.moduleDetails).slice(0, 1200) : null,
     modulePhoto: null,
     partNumberPhoto: null,
-    selectedServices: services,
+    selectedServices: services, tuningStage: category === 'ECU' && services.includes('Stage Tuning') ? tuningStage : null,
     notes: clean(value.notes).replace(/\[EFSI_[A-Z0-9_]+\]/gi, '').slice(0, 3600) || null,
     contactName: clean(value.contactName).slice(0, 120), contactPhone: clean(value.contactPhone).slice(0, 40), contactEmail: email,
     originalName: clean(value.originalName).slice(0, 255), originalMime: /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(clean(value.originalMime)) ? clean(value.originalMime).slice(0, 120) : 'application/octet-stream',
