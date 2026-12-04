@@ -708,7 +708,7 @@
   softwareImageFile?.addEventListener('change',()=>{const file=softwareImageFile.files?.[0];if(!softwareImagePreview)return;if(!file){softwareImagePreview.textContent='No new image selected. The current image will be kept.';return;}if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type)||file.size>5*1024*1024){softwareImagePreview.textContent='Choose a JPG, PNG, WEBP or AVIF image up to 5 MB.';softwareImageFile.value='';return;}const url=URL.createObjectURL(file);softwareImagePreview.replaceChildren();const img=document.createElement('img');img.src=url;img.alt='Selected software image preview';img.style.cssText='max-width:180px;max-height:120px;object-fit:contain;border-radius:8px';img.onload=()=>URL.revokeObjectURL(url);softwareImagePreview.append(img);});
   let softwareProductItems=[];
   let softwareProductPage=1;
-  const softwareProductPageSize=50;
+  const softwareProductPageSize=12;
   const softwareProductSearch=document.querySelector('#software-product-search');
   const softwareProductCount=document.querySelector('#software-product-count');
   const softwareProductPagination=document.querySelector('#software-product-pagination');
@@ -778,52 +778,64 @@
     setFolderBadge('software',softwareItems);
     setFolderBadge('requirements',openRequests);
     setFolderBadge('softwareOrders',openSoftwareRequests);
-    setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests+unreadMessages.length);
+    setFolderBadge('messages',unreadMessages.length);
+    setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests);
+
     const list=document.querySelector('#admin-notifications-list');
-    if(!list)return;
-    list.replaceChildren();
-    if(unreadMessages.length){
-      const group=document.createElement('div');
-      group.dataset.adminMessageAlerts='true';
-      const heading=document.createElement('p');
-      heading.className='admin-message';
-      heading.textContent=unreadMessages.length+' unread customer message'+(unreadMessages.length===1?'':'s');
-      group.append(heading);
-      unreadMessages.forEach(function(item){
+    if(list){
+      list.replaceChildren();
+      [['orders','Customer file orders awaiting work',pendingOrders],['advertising','Advertising enquiries to review',adItems],['requirements','Customer requirements to review',openRequests],['softwareOrders','Software orders to review',openSoftwareRequests]].forEach(function(entry){
         const row=document.createElement('button');
         row.type='button';
         row.className='admin-notification-row';
         const label=document.createElement('span');
-        label.textContent='Order '+String(item.order_id||'').slice(0,8).toUpperCase()+': '+String(item.message||'').slice(0,90);
-        const time=document.createElement('small');
-        time.textContent=item.created_at?new Date(item.created_at).toLocaleString():'';
-        row.append(label,time);
-        row.addEventListener('click',function(){window.openAdminMessages(item.order_id);});
-        group.append(row);
+        label.textContent=entry[1];
+        const count=document.createElement('strong');
+        count.textContent=String(entry[2]);
+        row.append(label,count);
+        row.addEventListener('click',function(){
+          const target=document.querySelector('[data-admin-folder="'+entry[0]+'"]');
+          if(target){target.open=true;target.scrollIntoView({behavior:'smooth',block:'start'});}
+        });
+        list.append(row);
       });
-      list.append(group);
+      if(!pendingOrders&&!adItems&&!openRequests&&!openSoftwareRequests){
+        const empty=document.createElement('p');
+        empty.className='muted';
+        empty.textContent='No pending work right now.';
+        list.append(empty);
+      }
     }
-    [['orders','Customer orders awaiting work',pendingOrders],['advertising','Advertising enquiries to review',adItems],['requirements','Open customer requirements',openRequests],['softwareOrders','Software orders to review',openSoftwareRequests]].forEach(function(entry){
+
+    const messageList=document.querySelector('#admin-customer-messages-list');
+    if(!messageList)return;
+    messageList.replaceChildren();
+    if(!unreadMessages.length){
+      const empty=document.createElement('p');
+      empty.className='admin-empty';
+      empty.textContent='No unread customer messages.';
+      messageList.append(empty);
+      return;
+    }
+    unreadMessages.forEach(function(item){
       const row=document.createElement('button');
       row.type='button';
-      row.className='admin-notification-row';
-      const label=document.createElement('span');
-      label.textContent=entry[1];
-      const count=document.createElement('strong');
-      count.textContent=String(entry[2]);
-      row.append(label,count);
-      row.addEventListener('click',function(){
-        const target=document.querySelector('[data-admin-folder="'+entry[0]+'"]');
-        if(target){target.open=true;target.scrollIntoView({behavior:'smooth',block:'start'});}
-      });
-      list.append(row);
+      row.className='admin-notification-row admin-customer-message-row';
+      row.setAttribute('aria-label','Open unread customer message for order '+String(item.order_id||'').slice(0,8));
+      const copy=document.createElement('span');
+      copy.className='admin-customer-message-copy';
+      const title=document.createElement('strong');
+      const relatedOrder=orders.find(function(order){return String(order.id)===String(item.order_id);});
+      title.textContent='New customer message · '+(relatedOrder?.contact_name||'Customer')+' · Order '+String(item.order_id||'').slice(0,8).toUpperCase();
+      const preview=document.createElement('span');
+      preview.textContent=String(item.message||'Customer sent a message').slice(0,150);
+      copy.append(title,preview);
+      const time=document.createElement('small');
+      time.textContent=item.created_at?new Date(item.created_at).toLocaleString('en-IN'):'Unread';
+      row.append(copy,time);
+      row.addEventListener('click',function(){window.openAdminMessages(item.order_id);});
+      messageList.append(row);
     });
-    if(!pendingOrders&&!adItems&&!openRequests&&!openSoftwareRequests&&!unreadMessages.length){
-      const empty=document.createElement('p');
-      empty.className='muted';
-      empty.textContent='No unread messages or pending work.';
-      list.append(empty);
-    }
   }
   async function refreshAdminMessageNotifications(){
     try{
@@ -854,7 +866,10 @@
     softwareRequests.innerHTML='<div><span class="form-kicker">SOFTWARE ORDERS</span><h2>Software orders</h2><p>Customer software requests, contact details, quotes, payment verification and delivery in one place.</p></div><div id="admin-software-orders-list" class="admin-order-list"></div>';
     const notifications=document.createElement('section');
     notifications.className='admin-notifications-panel';
-    notifications.innerHTML='<span class="form-kicker">WORK QUEUE</span><h2>Notifications & pending work</h2><p>Counts summarize current pending queues. Open a folder to review the actual records.</p><div id="admin-notifications-list" class="admin-notifications-list"></div>';
+    notifications.innerHTML='<span class="form-kicker">WORK QUEUE</span><h2>Pending Work Overview</h2><p>These counts show file orders, customer requirements, software orders and advertising enquiries that need attention. Customer messages have their own inbox.</p><div id="admin-notifications-list" class="admin-notifications-list"></div>';
+    const messages=document.createElement('section');
+    messages.className='admin-customer-messages-panel';
+    messages.innerHTML='<span class="form-kicker">UNREAD CUSTOMER MESSAGES</span><h2>Customer Messages</h2><p>New messages from customers are listed here separately. Select a message to open its file-order conversation.</p><div id="admin-customer-messages-list" class="admin-customer-messages-list"></div>';
     const defs=[
       {key:'notifications',title:'Overview & Alerts',nodes:[notifications]},
       {key:'members',title:'Members & Access',nodes:[]},
@@ -864,7 +879,8 @@
       {key:'software',title:'Software Store',nodes:[]},
       {key:'advertising',title:'Announcements',nodes:[]},
       {key:'forum',title:'Forum & Moderation',nodes:[]},
-      {key:'settings',title:'Website Settings & SEO',nodes:[]}
+      {key:'settings',title:'Website Settings & SEO',nodes:[]},
+      {key:'messages',title:'Customer Messages',nodes:[messages]}
     ];
     const add=(key,nodes)=>{defs.find(x=>x.key===key).nodes.push(...nodes.filter(Boolean));};
     add('orders',[...pickAll('.admin-dashboard-controls'),...pickAll('.admin-analytics-section'),...pickAll('#orders-message'),...pickAll('#order-list')]);
@@ -934,9 +950,32 @@
       if(!generalRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No general customer requests.';list.append(empty);}
       if(!softwareRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No software orders have been submitted yet.';softwareList.append(empty);}
       const orderedRows=[...generalRows.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0)),...softwareRows.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0))];
+      const softwareCustomerGroups=new Map();
+      softwareRows.forEach(function(row){
+        const key=String(row.user_id||'unlinked:'+row.id);
+        if(!softwareCustomerGroups.has(key))softwareCustomerGroups.set(key,{key:key,userId:row.user_id||'',rows:[],content:null});
+        softwareCustomerGroups.get(key).rows.push(row);
+      });
+      softwareCustomerGroups.forEach(function(group){
+        const customerUser=Array.isArray(memberUsers)?memberUsers.find(user=>user.id===group.userId):null;
+        const customerName=customerUser?.user_metadata?.full_name||customerUser?.user_metadata?.name||customerUser?.email||'Customer account';
+        const pending=group.rows.filter(function(item){return !['resolved','closed'].includes(String(item.status||'').toLowerCase())&&!['delivered','cancelled'].includes(String(item.software_status||'').toLowerCase());}).length;
+        const folder=document.createElement('details');folder.className='admin-customer-folder admin-software-customer-folder';
+        const summary=document.createElement('summary');
+        const main=document.createElement('span');main.className='admin-customer-folder-main';
+        const name=document.createElement('b');name.textContent=customerName;
+        const account=document.createElement('small');account.textContent=group.userId?'Member account · '+String(group.userId).slice(0,8):'Customer account ID unavailable';
+        main.append(name,account);
+        const count=document.createElement('span');count.className='admin-customer-folder-count';
+        count.textContent=group.rows.length+' software request'+(group.rows.length===1?'':'s')+(pending?' · '+pending+' pending':'');
+        summary.append(main,count);
+        group.content=document.createElement('div');group.content.className='admin-customer-orders';
+        folder.append(summary,group.content);softwareList.append(folder);
+      });
       orderedRows.forEach(function(row){
         const isSoftware=row.request_type==='software_requirement'||Boolean(row.software_product_id)||row.software_status!=null;
-        const targetList=isSoftware?softwareList:list;
+        const softwareGroupKey=String(row.user_id||'unlinked:'+row.id);
+        const targetList=isSoftware?(softwareCustomerGroups.get(softwareGroupKey)?.content||softwareList):list;
         const card=document.createElement('article');card.className='admin-order-card admin-request-card';
         const type=document.createElement('span');type.className='form-kicker';type.textContent=({suggestion:'SUGGESTION / GENERAL',service_requirement:'SERVICE REQUIREMENT',feature_request:'WEBSITE FEATURE',software_requirement:'SOFTWARE REQUIREMENT',wiring_diagram:'WIRING DIAGRAM',issue:'CUSTOMER ISSUE',other:'OTHER'})[row.request_type]||'CUSTOMER REQUEST';
         const heading=document.createElement('h3');heading.textContent=row.title||'Customer request';if(['open','in_review'].includes(String(row.status||'open'))){const badge=document.createElement('span');badge.className='admin-folder-badge';badge.textContent='ACTION REQUIRED';badge.setAttribute('aria-label','Request needs admin review');card.append(badge);}

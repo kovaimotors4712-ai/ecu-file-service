@@ -1623,6 +1623,7 @@ test('order messaging regression tests: full flow, RLS, length validation, and r
   // 1. Customer sends message
   const send = await call('/api/orders/messages', { method: 'POST', token, body: { orderId, message: 'Hello admin!' } });
   assert.equal(send.response.status, 201);
+  assert.equal(typeof send.payload.telegramSent, 'boolean');
   assert.equal(state.orderMessages.size, 1);
 
   // 2. Customer sees messages
@@ -2218,7 +2219,7 @@ test('admin software catalogue loads all records and searches with stable page c
   assert.match(page, /id="software-product-pagination"/);
   assert.doesNotMatch(page, /name="product_url"|name="contact_url"/);
   assert.doesNotMatch(admin, /product_url:data.get|contact_url:data.get/);
-  assert.match(admin, /const softwareProductPageSize=50/);
+  assert.match(admin, /const softwareProductPageSize=12/);
   assert.match(admin, /softwareProductItems\.filter\(item=>!query/);
   const renderStart = admin.indexOf('function renderSoftwareProducts(){');
   const loadStart = admin.indexOf('async function loadSoftwareProducts(){', renderStart);
@@ -2323,7 +2324,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /\.admin-page select option[\s\S]*?color:#111a19 !important/);
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
-  assert.match(adminHtml, /admin\.css\?v=20261203-admin-command-center/);
+  assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
   assert.match(adminHtml, /admin\.js\?v=20261203-member-updates/);
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
@@ -2415,8 +2416,9 @@ test('message notifications and actionable admin summary are wired without chang
   assert.match(customer,/sender_type=eq\.admin&is_read=eq\.false/);
   assert.match(customer,/data-message-order-id/);
   assert.ok(admin.includes("adminUnreadMessages"));
-  assert.ok(admin.includes("setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests+unreadMessages.length)"));
-  assert.ok(!admin.includes("setFolderBadge('messages'"));
+  assert.ok(admin.includes("setFolderBadge('messages',unreadMessages.length)"));
+  assert.ok(!admin.includes("setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests+unreadMessages.length)"));
+  assert.ok(admin.includes('id="admin-customer-messages-list"'));
   assert.ok(customer.includes("ordersSubscriptionPending"));
   assert.ok(customer.includes("account-notification-badge"));
   assert.ok(!customer.includes("dialog.addEventListener('close', () => unsubscribeRealtime());"));
@@ -2584,6 +2586,13 @@ test('admin dashboard separates software orders and identifies the requesting me
   assert.match(admin, /Manage quote, payment & delivery/);
   assert.match(admin, /softwareRows\.sort\(\(a,b\)=>new Date\(b\.created_at/);
   assert.ok(admin.includes('order=created_at.desc&limit=200'));
+  assert.match(admin, /key:'messages',title:'Customer Messages'/);
+  assert.match(admin, /id="admin-customer-messages-list"/);
+  assert.match(admin, /setFolderBadge\('messages',unreadMessages\.length\)/);
+  assert.match(admin, /softwareCustomerGroups=new Map\(\)/);
+  assert.match(admin, /admin-software-customer-folder/);
+  assert.match(admin, /softwareProductPageSize=12/);
+  assert.doesNotMatch(admin, /pendingOrders\+adItems\+openRequests\+openSoftwareRequests\+unreadMessages\.length/);
 });
 
 test('member account exposes private request history with an existing refresh workflow', () => {
@@ -2872,6 +2881,10 @@ test('private Telegram admin alerts are server-side and do not require new Supab
   assert.match(server, /api\.telegram\.org\/bot/);
   assert.match(server, /url\.hostname === 'api\.telegram\.org'/);
   assert.match(server, /handleCustomerSoftwareRequestNotification/);
+  assert.match(server, /NEW CUSTOMER MESSAGE/);
+  assert.match(server, /\[customer-message\] Telegram alert failed/);
+  assert.match(server, /sendTelegramAdminMessage\(alertLines\.join/);
+  assert.match(server, /NEW Software Request|New Software Request/);
   assert.match(server, /row\.user_id !== customer\.id/);
   assert.match(server, /api\/customer\/software-request-notification/);
   assert.match(store, /return=representation/);

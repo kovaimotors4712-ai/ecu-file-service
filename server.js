@@ -1137,8 +1137,10 @@ async function handleSendMessage(request, response) {
     }
 
     // Verify order belongs to customer
-    const orderRes = await supabaseRequest(customer.token, `rest/v1/orders?select=id,customer_id&id=eq.${encodeURIComponent(orderId)}&customer_id=eq.${encodeURIComponent(customer.id)}&limit=1`, { timeoutMs: 15000 });
-    if (!orderRes.ok || (await orderRes.json()).length === 0) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
+    const orderRes = await supabaseRequest(customer.token, `rest/v1/orders?select=id,customer_id,contact_name,category,vehicle_brand,vehicle_model&id=eq.${encodeURIComponent(orderId)}&customer_id=eq.${encodeURIComponent(customer.id)}&limit=1`, { timeoutMs: 15000 });
+    const orderRows = orderRes.ok ? await orderRes.json().catch(() => []) : [];
+    if (!Array.isArray(orderRows) || orderRows.length === 0) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
+    const order = orderRows[0];
 
     const insertRes = await supabaseRequest(customer.token, 'rest/v1/order_messages', {
       method: 'POST',
@@ -1158,7 +1160,23 @@ async function handleSendMessage(request, response) {
       return true;
     }
     const inserted = await insertRes.json();
-    jsonResponse(response, 201, { message: inserted?.[0] || null });
+    let telegramSent = false;
+    if (hasTelegramConfig()) {
+      const alertLines = [
+        'NEW CUSTOMER MESSAGE',
+        'Customer: ' + String(customer.user?.email || order.contact_name || 'Customer').slice(0, 180),
+        'Order: ' + String(order.id).slice(0, 8).toUpperCase(),
+        'Vehicle: ' + [order.vehicle_brand, order.vehicle_model].filter(Boolean).join(' ') .slice(0, 140),
+        'Message: ' + cleanMessage.replace(/\s+/g, ' ').slice(0, 900),
+        'Admin: ' + (process.env.PUBLIC_APP_URL || 'https://ecufileservice.in').replace(/\/$/, '') + '/admin.html'
+      ];
+      try {
+        telegramSent = await sendTelegramAdminMessage(alertLines.join('\n'));
+      } catch (telegramError) {
+        console.error('[customer-message] Telegram alert failed', { orderId, message: String(telegramError.message || 'Telegram failed').slice(0, 200) });
+      }
+    }
+    jsonResponse(response, 201, { message: inserted?.[0] || null, telegramSent });
   } catch (error) { jsonResponse(response, error.statusCode || 400, { error: error.message || 'Failed to send message.' }); }
   return true;
 }
