@@ -825,7 +825,8 @@
       const copy=document.createElement('span');
       copy.className='admin-customer-message-copy';
       const title=document.createElement('strong');
-      title.textContent='New customer message · Order '+String(item.order_id||'').slice(0,8).toUpperCase();
+      const relatedOrder=orders.find(function(order){return String(order.id)===String(item.order_id);});
+      title.textContent='New customer message · '+(relatedOrder?.contact_name||'Customer')+' · Order '+String(item.order_id||'').slice(0,8).toUpperCase();
       const preview=document.createElement('span');
       preview.textContent=String(item.message||'Customer sent a message').slice(0,150);
       copy.append(title,preview);
