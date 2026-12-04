@@ -266,3 +266,71 @@ body { background: var(--paper); color: #172733; }
 .software-product { border-radius: 10px; }
 .step, .check { border-radius: 8px; }
 :focus-visible { outline-color: #087f5b; }
+
+
+/* Homepage conversion refinements: restrained technical detail and factual trust cues. */
+.hero{
+  background:
+    radial-gradient(ellipse at 82% 38%,rgba(8,127,91,.22),transparent 38%),
+    linear-gradient(125deg,#172733 0%,#101916 72%,#0d1713 100%);
+}
+.hero::after{
+  content:"";
+  position:absolute;
+  inset:0 0 0 42%;
+  pointer-events:none;
+  opacity:.52;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 180' fill='none' stroke='%236ee7b7' stroke-opacity='.34' stroke-width='1'%3E%3Cpath d='M0 30h42v28h40v24h36m-118 48h34v-24h48v-30h42m42-64h-34v22h-34v22h-20m90 98h-44v-22h-30v-20h-24'/%3E%3Ccircle cx='42' cy='30' r='3' fill='%236ee7b7'/%3E%3Ccircle cx='82' cy='58' r='3' fill='%236ee7b7'/%3E%3Ccircle cx='34' cy='130' r='3' fill='%236ee7b7'/%3E%3Ccircle cx='156' cy='44' r='3' fill='%236ee7b7'/%3E%3Ccircle cx='202' cy='158' r='3' fill='%236ee7b7'/%3E%3C/svg%3E");
+  background-size:240px 180px;
+  mask-image:linear-gradient(90deg,transparent,#000 22%,#000);
+}
+.hero-content{max-width:590px}
+.hero-actions{gap:12px}
+.hero-secondary-links{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:16px}
+.hero-secondary-links a{color:#b8c6bd;font:600 10px var(--sans);text-underline-offset:4px}
+.hero-secondary-links a:hover{color:#a7f3d0;text-decoration:underline}
+.hero-proof-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:20px 8.4%;background:#fff;border-bottom:1px solid var(--line)}
+.hero-proof-item{display:flex;flex-direction:column;gap:6px;padding:10px 18px;border-left:1px solid #e7ece5;min-width:0}
+.hero-proof-item:first-child{border-left:0;padding-left:0}
+.hero-proof-item strong{font:800 9px var(--mono);letter-spacing:.08em;color:#087f5b}
+.hero-proof-item span{font-size:11px;line-height:1.6;color:#657169}
+.hero-proof-link{color:inherit;text-decoration:none;transition:background .18s ease}
+.hero-proof-link:hover{background:#f7faf4}
+.hero-proof-link span b{display:inline-block;margin-top:4px;color:#087f5b;font-size:10px}
+@media(max-width:1000px){
+  .hero-proof-strip{padding-left:6%;padding-right:6%}
+  .hero-proof-item{padding-left:12px;padding-right:12px}
+}
+@media(max-width:740px){
+  .hero{background:radial-gradient(ellipse at 86% 54%,rgba(8,127,91,.22),transparent 48%),linear-gradient(135deg,#172733 0%,#101916 74%)}
+  .hero::after{inset:0;opacity:.28;background-size:190px 143px;mask-image:radial-gradient(ellipse at 82% 55%,#000 0%,transparent 76%)}
+  .hero-art{display:block!important;top:auto;bottom:0;right:-92px;width:255px;height:225px;transform:none;opacity:.12;z-index:0;pointer-events:none}
+  .hero-content{z-index:2}
+  .hero-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%}
+  .hero-actions .button{width:100%;min-height:49px;justify-content:space-between}
+  .hero-secondary-links{gap:9px 15px;margin-top:15px}
+  .hero-secondary-links a{font-size:10px}
+  .hero-meta{position:relative;top:auto;left:auto;right:auto;display:flex;flex-wrap:wrap;gap:7px;margin-top:22px;font-size:8px;line-height:1.4}
+  .hero-meta div{gap:5px;padding:7px 8px;border:1px solid rgba(167,243,208,.17);background:rgba(255,255,255,.035)}
+  .hero-meta>i{display:none}
+  .hero-proof-strip{grid-template-columns:repeat(2,minmax(0,1fr));padding:13px 18px}
+  .hero-proof-item{padding:11px 9px;border-left:0;border-bottom:1px solid #e7ece5}
+  .hero-proof-item:nth-child(odd){border-right:1px solid #e7ece5}
+  .hero-proof-item:nth-last-child(-n+2){border-bottom:0}
+  .hero-proof-item strong{font-size:8px}
+  .hero-proof-item span{font-size:10px}
+}
+@media(max-width:400px){
+  .hero{padding-left:18px;padding-right:18px}
+  .hero-proof-strip{padding-left:12px;padding-right:12px}
+  .hero-proof-item{padding-left:7px;padding-right:7px}
+  .hero-proof-item strong{font-size:7px;letter-spacing:.045em}
+  .hero-proof-item span{font-size:9px}
+}
+.hero-grid{z-index:0}
+.hero::after{z-index:0}
+.hero-art{z-index:1}
+.hero-content,.hero-index{z-index:2}
+@media(max-width:740px){.hero-proof-link span b{font-size:9px}}
+/* Hide DTC Search while the customer is actively viewing the file-service form. */
+.floating-dtc-cta.is-order-flow-hidden{display:none!important}
