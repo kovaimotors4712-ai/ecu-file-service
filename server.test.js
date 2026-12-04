@@ -2905,4 +2905,13 @@ test('software request status updates appear in Updates and admin replies appear
   assert.match(auth, /View in My Orders/);
   assert.match(auth, /customer-private-request-list/);
   assert.doesNotMatch(auth, /forum_customer_request_messages/);
+  assert.match(auth, /orderMessageGroups/);
+  assert.match(auth, /setCustomerDashboardBadge\('messages'/);
+  assert.match(auth, /setCustomerDashboardBadge\('updates'/);
+  assert.doesNotMatch(auth, /const messageItems = unreadMessages/);
+  const home = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.match(home, /api\/customer\/software-request-notification/);
+  assert.match(home, /prefer:'return=representation'/);
+  assert.match(home, /telegramAlert==='sent'/);
+  assert.match(auth, /efsi-private-reply-read-v1/);
 });
