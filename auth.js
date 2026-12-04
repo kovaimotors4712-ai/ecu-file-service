@@ -344,7 +344,7 @@
       unreadMessageTotal=(Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0)+unreadPrivateReplyTotal;
       updateAccountNotificationBadge();
       setCustomerDashboardBadge('messages',unreadMessageTotal);
-      if((!Array.isArray(visibleRows)||!visibleRows.length)&&!softwareReplyRows.length&&(!Array.isArray(unreadOrderMessages)||!unreadOrderMessages.length)){const empty=document.createElement('p');empty.className='muted';empty.textContent=showHiddenPrivateRequests?'No hidden requests.':'No messages or private replies yet. File-order conversations and team replies will appear here.';list.append(empty);return;}
+      if((!Array.isArray(visibleRows)||!visibleRows.length)&&!softwareReplyRows.length&&(!Array.isArray(unreadOrderMessages)||!unreadOrderMessages.length)){const empty=document.createElement('p');empty.className='muted';empty.textContent=showHiddenPrivateRequests?'No hidden requests.':'No private messages yet. Software requests appear under Your orders. File-order conversations and team replies will appear here.';list.append(empty);return;}
       const orderMessageGroups=new Map();
       (Array.isArray(unreadOrderMessages)?unreadOrderMessages:[]).forEach(item=>{if(!orderMessageGroups.has(item.order_id))orderMessageGroups.set(item.order_id,item);});
       orderMessageGroups.forEach(item=>{
@@ -566,8 +566,10 @@
   const dialog = document.querySelector('#account-dialog');
   if (!dialog) return;
   setupCustomerDashboard();
-  // Private request replies do not have a dedicated Realtime stream; refresh the inbox while My Account is open.
-  setInterval(()=>{if(dialog.open&&session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}},30000);
+  // Refresh private replies when the customer returns to the page; no background polling or new storage is required.
+  const refreshMemberInboxOnReturn=()=>{if(dialog.open&&session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}};
+  window.addEventListener('focus',refreshMemberInboxOnReturn);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMemberInboxOnReturn();});
   const form = document.querySelector('#auth-form');
   const resetForm = document.querySelector('#auth-reset-form');
   const message = document.querySelector('.account-message');
