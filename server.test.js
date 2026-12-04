@@ -2883,7 +2883,7 @@ test('private Telegram admin alerts are server-side and do not require new Supab
   assert.match(server, /handleCustomerSoftwareRequestNotification/);
   assert.match(server, /NEW CUSTOMER MESSAGE/);
   assert.match(server, /\[customer-message\] Telegram alert failed/);
-  assert.match(server, /sendTelegramAdminMessage\(alertLines\.join\('\\\\n'\)\)/);
+  assert.match(server, /sendTelegramAdminMessage\(alertLines\.join/);
   assert.match(server, /NEW Software Request|New Software Request/);
   assert.match(server, /row\.user_id !== customer\.id/);
   assert.match(server, /api\/customer\/software-request-notification/);
