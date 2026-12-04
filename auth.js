@@ -267,12 +267,12 @@
     const resetLink = document.querySelector('.auth-reset');
     if (resetLink) resetLink.hidden = signedIn || showEmailVerification;
     if (accountTitle && signedIn) accountTitle.textContent = 'You’re signed in';
-    if (accountIntro && signedIn) accountIntro.textContent = isAdmin ? 'Admin access is active. Use the Admin Dashboard to manage customer orders, software requests and messages.' : 'Your account is active. Check your orders, payment status, saved checkouts and updates from our team below.';
+    if (accountIntro && signedIn) accountIntro.textContent = isAdmin ? 'Admin access is active. Use the Admin Dashboard to manage customer orders, software requests and messages.' : 'Your account is active. Use Messages for private replies and order conversations, and Updates for file and software progress.';
     if (showEmailVerification && accountTitle) accountTitle.textContent = 'Confirm your email';
     if (showEmailVerification && accountIntro) accountIntro.textContent = 'Your account request has been received. One more step is required before you can sign in.';
     if (accountTitle && !signedIn && !showEmailVerification && !resetForm?.hidden && authEvent === 'PASSWORD_RECOVERY') accountTitle.textContent = 'Set a new password';
     if (!signedIn && accountTitle && !authEvent && !showEmailVerification) accountTitle.textContent = 'Sign in to your account';
-    if (!signedIn && accountIntro && !authEvent && !showEmailVerification) accountIntro.textContent = 'Sign in to view your orders, payment status and messages. New here? Create an account.';
+    if (!signedIn && accountIntro && !authEvent && !showEmailVerification) accountIntro.textContent = 'Sign in to track your orders, payments, private messages and service updates. New here? Create an account.';
     const ordersPanel = document.querySelector('#customer-orders');
     const pendingPanel = document.querySelector('#pending-checkouts');
     const notificationPanel = document.querySelector('#customer-notifications');
@@ -551,6 +551,8 @@
   const dialog = document.querySelector('#account-dialog');
   if (!dialog) return;
   setupCustomerDashboard();
+  // Private request replies do not have a dedicated Realtime stream; refresh the inbox while My Account is open.
+  setInterval(()=>{if(dialog.open&&session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}},30000);
   const form = document.querySelector('#auth-form');
   const resetForm = document.querySelector('#auth-reset-form');
   const message = document.querySelector('.account-message');
