@@ -168,9 +168,9 @@
     if (!intro || document.querySelector('#customer-dashboard-nav')) return;
     const definitions = [
       { id: 'orders', label: 'My Orders', hint: 'File and software requests', selectors: ['#customer-orders'] },
-      { id: 'messages', label: 'Messages', hint: 'Private replies from our team', selectors: ['#customer-private-requests'] },
+      { id: 'messages', label: 'Messages', hint: 'Order conversations and team replies', selectors: ['#customer-private-requests'] },
       { id: 'payments', label: 'Payments', hint: 'Continue an unfinished checkout', selectors: ['#pending-checkouts'] },
-      { id: 'updates', label: 'Updates', hint: 'Order status and notifications', selectors: ['#customer-notifications'] }
+      { id: 'updates', label: 'Updates', hint: 'File and software progress', selectors: ['#customer-notifications'] }
     ];
     const nav = document.createElement('nav');
     nav.id = 'customer-dashboard-nav';
@@ -195,7 +195,7 @@
       button.dataset.dashboardTab = item.id;
       button.setAttribute('aria-controls', 'customer-dashboard-panels');
       button.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
-      button.innerHTML = '<span class="customer-dashboard-tab-title"></span><small></small><span class="customer-dashboard-tab-arrow" aria-hidden="true">›</span>';
+      button.innerHTML = '<span class="customer-dashboard-tab-title"></span><small></small><span class="customer-dashboard-tab-count" hidden></span><span class="customer-dashboard-tab-arrow" aria-hidden="true">›</span>';
       button.querySelector('.customer-dashboard-tab-title').textContent = item.label;
       button.querySelector('small').textContent = item.hint;
       nav.append(button);
@@ -212,6 +212,8 @@
       panels.querySelectorAll('[data-dashboard-panel]').forEach(panel => {
         panel.hidden = panel.dataset.dashboardPanel !== active;
       });
+      if (active === 'messages') loadCustomerPrivateRequests();
+      if (active === 'updates') loadCustomerNotifications();
     });
     const style = document.createElement('style');
     style.id = 'customer-dashboard-mobile-styles';
@@ -221,6 +223,7 @@
       .customer-dashboard-tab[aria-selected="true"]{border-color:#8da94b;background:#f2f6e9;box-shadow:inset 3px 0 #8da94b}
       .customer-dashboard-tab-title{font-size:13px;font-weight:750;line-height:1.25}
       .customer-dashboard-tab small{font-size:10px;line-height:1.35;color:#6d786f}
+      .customer-dashboard-tab-count{position:absolute;top:8px;right:30px;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#b42318;color:#fff;font-size:10px;font-weight:800;line-height:19px;text-align:center}
       .customer-dashboard-tab-arrow{position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:21px;color:#82934c}
       .customer-dashboard-panel{min-width:0}
       .customer-dashboard-panel[hidden],.customer-dashboard-nav[hidden],.customer-dashboard-panels[hidden]{display:none!important}
@@ -289,6 +292,23 @@
   }
 
 
+  function setCustomerDashboardBadge(tabId, count) {
+    const button=document.querySelector('[data-dashboard-tab="'+tabId+'"]');
+    const badge=button?.querySelector('.customer-dashboard-tab-count');
+    if(!badge)return;
+    const value=Math.max(0,Number(count)||0);
+    badge.textContent=value>99?'99+':String(value);
+    badge.hidden=value===0;
+    button.setAttribute('aria-label',(button.querySelector('.customer-dashboard-tab-title')?.textContent||tabId)+(value?' · '+value+' unread':''));
+  }
+  function readPrivateReplyMap() {
+    try { return JSON.parse(localStorage.getItem('efsi-private-reply-read-v1')||'{}')||{}; }
+    catch { return {}; }
+  }
+  function savePrivateReplyMap(value) {
+    try { localStorage.setItem('efsi-private-reply-read-v1',JSON.stringify(value)); } catch {}
+  }
+
   async function loadCustomerPrivateRequests() {
     const panel=document.querySelector('#customer-private-requests');
     const list=document.querySelector('#customer-private-request-list');
@@ -300,11 +320,29 @@
     list.replaceChildren();
     const loading=document.createElement('p');loading.className='muted';loading.textContent='Loading your private requests…';list.append(loading);
     try{
-      const rows=await rest(`forum_customer_requests?select=id,request_type,title,body,status,admin_reply,customer_auto_reply,software_product_id,software_status,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,created_at,updated_at,customer_hidden_at&customer_hidden_at=${showHiddenPrivateRequests?'not.is.null':'is.null'}&status=neq.closed&order=created_at.desc&limit=50`);
+      const [rows,unreadOrderMessages]=await Promise.all([
+        rest(`forum_customer_requests?select=id,request_type,title,body,status,admin_reply,customer_auto_reply,software_product_id,software_status,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,created_at,updated_at,customer_hidden_at&customer_hidden_at=${showHiddenPrivateRequests?'not.is.null':'is.null'}&status=neq.closed&order=created_at.desc&limit=50`),
+        rest(`order_messages?select=id,order_id,message,created_at&customer_id=eq.${encodeURIComponent(customerId)}&sender_type=eq.admin&is_read=eq.false&order=created_at.desc&limit=50`).catch(()=>[])
+      ]);
+      const replyReadMap=readPrivateReplyMap();
+      const unreadPrivateReplyIds=new Set((Array.isArray(rows)?rows:[]).filter(item=>String(item.admin_reply||'').trim()&&replyReadMap[item.id]!==item.admin_reply).map(item=>item.id));
       const visibleRows=Array.isArray(rows)?rows.filter(item=>item.request_type!=='software_requirement'):rows;
       const softwareReplyRows=Array.isArray(rows)?rows.filter(item=>item.request_type==='software_requirement'&&String(item.admin_reply||'').trim()):[];
       list.replaceChildren();
-      if((!Array.isArray(visibleRows)||!visibleRows.length)&&!softwareReplyRows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=showHiddenPrivateRequests?'No hidden private requests.':'No private messages yet. Software requests appear under Your orders.';list.append(empty);return;}
+      setCustomerDashboardBadge('messages',(Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0)+unreadPrivateReplyIds.size);
+      if((!Array.isArray(visibleRows)||!visibleRows.length)&&!softwareReplyRows.length&&(!Array.isArray(unreadOrderMessages)||!unreadOrderMessages.length)){const empty=document.createElement('p');empty.className='muted';empty.textContent=showHiddenPrivateRequests?'No hidden requests.':'No messages or private replies yet. File-order conversations and team replies will appear here.';list.append(empty);return;}
+      const orderMessageGroups=new Map();
+      (Array.isArray(unreadOrderMessages)?unreadOrderMessages:[]).forEach(item=>{if(!orderMessageGroups.has(item.order_id))orderMessageGroups.set(item.order_id,item);});
+      orderMessageGroups.forEach(item=>{
+        const card=document.createElement('article');card.className='customer-private-request-card customer-order-card customer-message-inbox-card';
+        const head=document.createElement('div');head.className='customer-orders-head';
+        const tag=document.createElement('strong');tag.textContent='FILE ORDER CONVERSATION';
+        const fresh=document.createElement('span');fresh.className='notification-count';fresh.textContent='NEW MESSAGE';head.append(tag,fresh);
+        const preview=document.createElement('p');preview.textContent=String(item.message||'New message from our team').slice(0,180);
+        const date=document.createElement('small');date.textContent='Received '+new Date(item.created_at).toLocaleString();
+        const open=document.createElement('button');open.type='button';open.className='button button-dark';open.textContent='Open conversation';open.addEventListener('click',()=>openCustomerMessageNotification(item.order_id));
+        card.append(head,preview,date,open);list.append(card);
+      });
       const labels={software_requirement:'Software / payment-link request',wiring_diagram:'Wiring request',suggestion:'Suggestion',service_requirement:'Service request',feature_request:'Website feature',issue:'Support request',other:'Other request'};
       visibleRows.forEach(item=>{
         const card=document.createElement('article');card.className='customer-private-request-card customer-order-card';
@@ -312,6 +350,7 @@
         const tag=document.createElement('strong');tag.textContent=labels[item.request_type]||'Private request';
         const status=document.createElement('span');status.className='notification-count';status.textContent=String(item.status||'open').replace(/_/g,' ');
         head.append(tag,status);
+        if(unreadPrivateReplyIds.has(item.id)){const fresh=document.createElement('span');fresh.className='notification-count';fresh.textContent='NEW TEAM REPLY';head.append(fresh);}
         const title=document.createElement('h4');title.textContent=item.title||'Customer request';
         const body=document.createElement('p');body.textContent=item.body||'';
         const date=document.createElement('small');date.textContent='Submitted '+new Date(item.created_at).toLocaleString();
@@ -327,6 +366,7 @@
         const tag=document.createElement('strong');tag.textContent='SOFTWARE REQUEST REPLY';
         const status=document.createElement('span');status.className='notification-count';status.textContent=String(item.software_status||'requested').replace(/_/g,' ');
         head.append(tag,status);
+        if(unreadPrivateReplyIds.has(item.id)){const fresh=document.createElement('span');fresh.className='notification-count';fresh.textContent='NEW TEAM REPLY';head.append(fresh);}
         const title=document.createElement('h4');title.textContent=item.title||'Software request';
         const reply=document.createElement('p');reply.textContent=item.admin_reply;
         const date=document.createElement('small');date.textContent='Team reply · '+new Date(item.updated_at||item.created_at).toLocaleString();
@@ -334,6 +374,12 @@
         view.addEventListener('click',async()=>{document.querySelector('[data-dashboard-tab="orders"]')?.click();await loadCustomerOrders();const orderCard=document.querySelector('.customer-software-order-card[data-software-request-id="'+CSS.escape(item.id)+'"]');if(orderCard){orderCard.open=true;orderCard.scrollIntoView({behavior:'smooth',block:'center'});}});
         card.append(head,title,reply,date,view);list.append(card);
       });
+      const messagesPanelVisible=panel.closest('[data-dashboard-panel="messages"]')?.hidden===false;
+      if(messagesPanelVisible){
+        (Array.isArray(rows)?rows:[]).forEach(item=>{if(String(item.admin_reply||'').trim())replyReadMap[item.id]=item.admin_reply;});
+        savePrivateReplyMap(replyReadMap);
+        setCustomerDashboardBadge('messages',Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0);
+      }
     }catch(error){list.replaceChildren();const p=document.createElement('p');p.className='admin-message admin-error';p.textContent='Your private requests could not be loaded. '+(error.message||'Please retry.');list.append(p);}
   }
 
@@ -394,12 +440,12 @@
     if (!list || !customerId) return;
     list.textContent = 'Loading notifications…';
     try {
-      const [rows, unreadMessages, softwareRows] = await Promise.all([
+      const [rows, softwareRows] = await Promise.all([
         rest(`notifications?select=id,order_id,message,is_read,created_at&customer_id=eq.${encodeURIComponent(customerId)}&order=created_at.desc&limit=20`),
-        rest(`order_messages?select=id,order_id,message,created_at&customer_id=eq.${encodeURIComponent(customerId)}&sender_type=eq.admin&is_read=eq.false&order=created_at.desc&limit=20`),
         rest(`forum_customer_requests?select=id,title,software_status,updated_at,created_at&user_id=eq.${encodeURIComponent(customerId)}&request_type=eq.software_requirement&customer_hidden_at=is.null&status=neq.closed&order=updated_at.desc&limit=20`).catch(()=>[])
       ]);
-      const unreadCount = rows.filter(n => !n.is_read).length + unreadMessages.length;
+      const unreadCount = rows.filter(n => !n.is_read).length;
+      setCustomerDashboardBadge('updates',unreadCount);
       const countEl = document.querySelector('#account-notification-badge');
       if (countEl) {
         countEl.textContent = unreadCount > 99 ? '99+' : (unreadCount > 0 ? String(unreadCount) : '');
@@ -407,16 +453,13 @@
         countEl.setAttribute('aria-label', unreadCount+' unread notification'+(unreadCount===1?'':'s'));
       }
       const statusItems = rows.map(item => ({...item, kind:'status'}));
-      const messageItems = unreadMessages.map(item => ({...item, kind:'message', message:'New reply from our team: '+item.message, is_read:false}));
       const softwareLabels={requested:'Request received',in_review:'Under review',quoted:'Price quote ready',awaiting_payment:'Payment required',paid:'Payment verified',delivered:'Download available',cancelled:'Request cancelled'};
       const softwareItems=(Array.isArray(softwareRows)?softwareRows:[]).map(item=>({...item,kind:'software',created_at:item.updated_at||item.created_at,message:'Software request update: '+(softwareLabels[String(item.software_status||'requested').toLowerCase()]||'Request updated')}));
-      const combined = [...statusItems,...messageItems,...softwareItems].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,30);
+      const combined = [...statusItems,...softwareItems].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,30);
       if (!combined.length) { list.innerHTML = '<small>No notifications yet.</small>'; return; }
-      list.innerHTML = combined.map(item => item.kind==='message'
-        ? `<button type="button" class="notification-item unread" data-message-order-id="${escapeHtml(item.order_id)}"><div><p>${escapeHtml(item.message)}</p><small>${new Date(item.created_at).toLocaleString()} · Open conversation</small></div><span class="unread-dot"></span></button>`
-        : item.kind==='software'
-          ? `<button type="button" class="notification-item software-update-item" data-software-request-id="${escapeHtml(item.id)}"><div><p>${escapeHtml(item.message)}</p><small>${escapeHtml(item.title||'Software request')} · ${new Date(item.created_at).toLocaleString()} · Open My Orders</small></div></button>`
-          : `<article class="notification-item ${item.is_read ? '' : 'unread'}" data-notification-id="${escapeHtml(item.id)}" data-order-id="${escapeHtml(item.order_id)}"><div><p>${escapeHtml(item.message)}</p><small>${new Date(item.created_at).toLocaleString()}</small></div>${item.is_read ? '' : '<span class="unread-dot"></span>'}</article>`).join('');
+      list.innerHTML = combined.map(item => item.kind==='software'
+        ? `<button type="button" class="notification-item software-update-item" data-software-request-id="${escapeHtml(item.id)}"><div><p>${escapeHtml(item.message)}</p><small>${escapeHtml(item.title||'Software request')} · ${new Date(item.created_at).toLocaleString()} · Open My Orders</small></div></button>`
+        : `<article class="notification-item ${item.is_read ? '' : 'unread'}" data-notification-id="${escapeHtml(item.id)}" data-order-id="${escapeHtml(item.order_id)}"><div><p>${escapeHtml(item.message)}</p><small>${new Date(item.created_at).toLocaleString()}</small></div>${item.is_read ? '' : '<span class="unread-dot"></span>'}</article>`).join('');
     } catch (error) { list.innerHTML = `<small>Notifications could not be loaded: ${escapeHtml(error.message || 'Please retry.')}</small>`; }
   }
 
