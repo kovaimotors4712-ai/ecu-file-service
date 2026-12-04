@@ -2641,10 +2641,25 @@ test('public SEO landing pages keep canonical metadata and valid JSON-LD', () =>
 });
 
 
-test('homepage provides direct navigation to the workshop directory', () => {
+test('homepage keeps workshop directory discoverable in secondary navigation', () => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.match(html, /<a href="\/workshops\.html">Find a workshop<\/a>/);
-  assert.match(html, /class="button button-ghost" href="\/workshops\.html">Find a workshop/);
+  assert.match(html, /<nav class="hero-secondary-links"[^>]*>[\s\S]*?<a href="\/workshops\.html"/);
+  assert.match(html, /Find a workshop/);
+  assert.doesNotMatch(html, /class="button button-ghost" href="\/workshops\.html">Find a workshop/);
+});
+
+test('homepage trust cues and DTC floating action respect the file-service workflow', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
+  assert.match(html, /class="hero-proof-strip"/);
+  assert.match(html, /FREE WORKSHOP ACCOUNT/);
+  assert.match(html, /id="order-form"/);
+  assert.match(html, /id="open-dtc-popup"/);
+  assert.match(html, /getBoundingClientRect\(\)/);
+  assert.match(html, /IntersectionObserver/);
+  assert.match(html, /window\.addEventListener\('scroll',updateVisibility/);
+  assert.match(html, /setAttribute\('aria-hidden',String\(hidden\)\)/);
+  assert.match(css, /floating-dtc-cta\.is-order-flow-hidden\{display:none!important\}/);
 });
 
 
