@@ -1623,6 +1623,7 @@ test('order messaging regression tests: full flow, RLS, length validation, and r
   // 1. Customer sends message
   const send = await call('/api/orders/messages', { method: 'POST', token, body: { orderId, message: 'Hello admin!' } });
   assert.equal(send.response.status, 201);
+  assert.equal(typeof send.payload.telegramSent, 'boolean');
   assert.equal(state.orderMessages.size, 1);
 
   // 2. Customer sees messages
@@ -2880,6 +2881,10 @@ test('private Telegram admin alerts are server-side and do not require new Supab
   assert.match(server, /api\.telegram\.org\/bot/);
   assert.match(server, /url\.hostname === 'api\.telegram\.org'/);
   assert.match(server, /handleCustomerSoftwareRequestNotification/);
+  assert.match(server, /NEW CUSTOMER MESSAGE/);
+  assert.match(server, /\[customer-message\] Telegram alert failed/);
+  assert.match(server, /sendTelegramAdminMessage\(alertLines\.join\('\\\\n'\)\)/);
+  assert.match(server, /NEW Software Request|New Software Request/);
   assert.match(server, /row\.user_id !== customer\.id/);
   assert.match(server, /api\/customer\/software-request-notification/);
   assert.match(store, /return=representation/);
