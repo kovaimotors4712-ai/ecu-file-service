@@ -1167,11 +1167,11 @@ async function handleSendMessage(request, response) {
         'Customer: ' + String(customer.user?.email || order.contact_name || 'Customer').slice(0, 180),
         'Order: ' + String(order.id).slice(0, 8).toUpperCase(),
         'Vehicle: ' + [order.vehicle_brand, order.vehicle_model].filter(Boolean).join(' ') .slice(0, 140),
-        'Message: ' + cleanMessage.replace(/\\s+/g, ' ').slice(0, 900),
-        'Admin: ' + (process.env.PUBLIC_APP_URL || 'https://ecufileservice.in').replace(/\\/$/, '') + '/admin.html'
+        'Message: ' + cleanMessage.replace(/\s+/g, ' ').slice(0, 900),
+        'Admin: ' + (process.env.PUBLIC_APP_URL || 'https://ecufileservice.in').replace(/\/$/, '') + '/admin.html'
       ];
       try {
-        telegramSent = await sendTelegramAdminMessage(alertLines.join('\\n'));
+        telegramSent = await sendTelegramAdminMessage(alertLines.join('\n'));
       } catch (telegramError) {
         console.error('[customer-message] Telegram alert failed', { orderId, message: String(telegramError.message || 'Telegram failed').slice(0, 200) });
       }
