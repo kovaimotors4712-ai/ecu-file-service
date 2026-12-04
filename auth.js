@@ -14,6 +14,8 @@
   let filesChannel = null;
   let realtimeClient = null;
   let ordersSubscriptionPending = false;
+  let unreadMessageTotal = 0;
+  let unreadUpdateTotal = 0;
 
   function readSession() {
     try {
@@ -292,6 +294,14 @@
   }
 
 
+  function updateAccountNotificationBadge() {
+    const count=unreadMessageTotal+unreadUpdateTotal;
+    const badge=document.querySelector('#account-notification-badge');
+    if(!badge)return;
+    badge.textContent=count>99?'99+':(count>0?String(count):'');
+    badge.hidden=count===0;
+    badge.setAttribute('aria-label',count+' unread item'+(count===1?'':'s'));
+  }
   function setCustomerDashboardBadge(tabId, count) {
     const button=document.querySelector('[data-dashboard-tab="'+tabId+'"]');
     const badge=button?.querySelector('.customer-dashboard-tab-count');
@@ -329,7 +339,9 @@
       const visibleRows=Array.isArray(rows)?rows.filter(item=>item.request_type!=='software_requirement'):rows;
       const softwareReplyRows=Array.isArray(rows)?rows.filter(item=>item.request_type==='software_requirement'&&String(item.admin_reply||'').trim()):[];
       list.replaceChildren();
-      setCustomerDashboardBadge('messages',(Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0)+unreadPrivateReplyIds.size);
+      unreadMessageTotal=(Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0)+unreadPrivateReplyIds.size;
+      updateAccountNotificationBadge();
+      setCustomerDashboardBadge('messages',unreadMessageTotal);
       if((!Array.isArray(visibleRows)||!visibleRows.length)&&!softwareReplyRows.length&&(!Array.isArray(unreadOrderMessages)||!unreadOrderMessages.length)){const empty=document.createElement('p');empty.className='muted';empty.textContent=showHiddenPrivateRequests?'No hidden requests.':'No messages or private replies yet. File-order conversations and team replies will appear here.';list.append(empty);return;}
       const orderMessageGroups=new Map();
       (Array.isArray(unreadOrderMessages)?unreadOrderMessages:[]).forEach(item=>{if(!orderMessageGroups.has(item.order_id))orderMessageGroups.set(item.order_id,item);});
@@ -378,7 +390,9 @@
       if(messagesPanelVisible){
         (Array.isArray(rows)?rows:[]).forEach(item=>{if(String(item.admin_reply||'').trim())replyReadMap[item.id]=item.admin_reply;});
         savePrivateReplyMap(replyReadMap);
-        setCustomerDashboardBadge('messages',Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0);
+        unreadMessageTotal=Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0;
+        updateAccountNotificationBadge();
+        setCustomerDashboardBadge('messages',unreadMessageTotal);
       }
     }catch(error){list.replaceChildren();const p=document.createElement('p');p.className='admin-message admin-error';p.textContent='Your private requests could not be loaded. '+(error.message||'Please retry.');list.append(p);}
   }
@@ -440,18 +454,16 @@
     if (!list || !customerId) return;
     list.textContent = 'Loading notifications…';
     try {
-      const [rows, softwareRows] = await Promise.all([
+      const [rows, unreadMessages, softwareRows] = await Promise.all([
         rest(`notifications?select=id,order_id,message,is_read,created_at&customer_id=eq.${encodeURIComponent(customerId)}&order=created_at.desc&limit=20`),
+        rest(`order_messages?select=id,order_id,message,created_at&customer_id=eq.${encodeURIComponent(customerId)}&sender_type=eq.admin&is_read=eq.false&order=created_at.desc&limit=20`),
         rest(`forum_customer_requests?select=id,title,software_status,updated_at,created_at&user_id=eq.${encodeURIComponent(customerId)}&request_type=eq.software_requirement&customer_hidden_at=is.null&status=neq.closed&order=updated_at.desc&limit=20`).catch(()=>[])
       ]);
       const unreadCount = rows.filter(n => !n.is_read).length;
+      unreadMessageTotal=Array.isArray(unreadMessages)?unreadMessages.length:0;
+      unreadUpdateTotal=unreadCount;
+      updateAccountNotificationBadge();
       setCustomerDashboardBadge('updates',unreadCount);
-      const countEl = document.querySelector('#account-notification-badge');
-      if (countEl) {
-        countEl.textContent = unreadCount > 99 ? '99+' : (unreadCount > 0 ? String(unreadCount) : '');
-        countEl.hidden = unreadCount === 0;
-        countEl.setAttribute('aria-label', unreadCount+' unread notification'+(unreadCount===1?'':'s'));
-      }
       const statusItems = rows.map(item => ({...item, kind:'status'}));
       const softwareLabels={requested:'Request received',in_review:'Under review',quoted:'Price quote ready',awaiting_payment:'Payment required',paid:'Payment verified',delivered:'Download available',cancelled:'Request cancelled'};
       const softwareItems=(Array.isArray(softwareRows)?softwareRows:[]).map(item=>({...item,kind:'software',created_at:item.updated_at||item.created_at,message:'Software request update: '+(softwareLabels[String(item.software_status||'requested').toLowerCase()]||'Request updated')}));
