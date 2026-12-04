@@ -2323,7 +2323,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /\.admin-page select option[\s\S]*?color:#111a19 !important/);
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
-  assert.match(adminHtml, /admin\.css\?v=20261203-admin-command-center/);
+  assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
   assert.match(adminHtml, /admin\.js\?v=20261203-member-updates/);
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
@@ -2584,6 +2584,13 @@ test('admin dashboard separates software orders and identifies the requesting me
   assert.match(admin, /Manage quote, payment & delivery/);
   assert.match(admin, /softwareRows\.sort\(\(a,b\)=>new Date\(b\.created_at/);
   assert.ok(admin.includes('order=created_at.desc&limit=200'));
+  assert.match(admin, /key:'messages',title:'Customer Messages'/);
+  assert.match(admin, /id="admin-customer-messages-list"/);
+  assert.match(admin, /setFolderBadge\('messages',unreadMessages\.length\)/);
+  assert.match(admin, /softwareCustomerGroups=new Map\(\)/);
+  assert.match(admin, /admin-software-customer-folder/);
+  assert.match(admin, /softwareProductPageSize=12/);
+  assert.doesNotMatch(admin, /pendingOrders\+adItems\+openRequests\+openSoftwareRequests\+unreadMessages\.length/);
 });
 
 test('member account exposes private request history with an existing refresh workflow', () => {
