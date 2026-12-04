@@ -2218,7 +2218,7 @@ test('admin software catalogue loads all records and searches with stable page c
   assert.match(page, /id="software-product-pagination"/);
   assert.doesNotMatch(page, /name="product_url"|name="contact_url"/);
   assert.doesNotMatch(admin, /product_url:data.get|contact_url:data.get/);
-  assert.match(admin, /const softwareProductPageSize=50/);
+  assert.match(admin, /const softwareProductPageSize=12/);
   assert.match(admin, /softwareProductItems\.filter\(item=>!query/);
   const renderStart = admin.indexOf('function renderSoftwareProducts(){');
   const loadStart = admin.indexOf('async function loadSoftwareProducts(){', renderStart);
@@ -2415,8 +2415,9 @@ test('message notifications and actionable admin summary are wired without chang
   assert.match(customer,/sender_type=eq\.admin&is_read=eq\.false/);
   assert.match(customer,/data-message-order-id/);
   assert.ok(admin.includes("adminUnreadMessages"));
-  assert.ok(admin.includes("setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests+unreadMessages.length)"));
-  assert.ok(!admin.includes("setFolderBadge('messages'"));
+  assert.ok(admin.includes("setFolderBadge('messages',unreadMessages.length)"));
+  assert.ok(!admin.includes("setFolderBadge('notifications',pendingOrders+adItems+openRequests+openSoftwareRequests+unreadMessages.length)"));
+  assert.ok(admin.includes('id="admin-customer-messages-list"'));
   assert.ok(customer.includes("ordersSubscriptionPending"));
   assert.ok(customer.includes("account-notification-badge"));
   assert.ok(!customer.includes("dialog.addEventListener('close', () => unsubscribeRealtime());"));
