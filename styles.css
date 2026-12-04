@@ -225,3 +225,44 @@ body{line-height:1.55}h1,h2,h3,p,label,button,a{overflow-wrap:break-word}button,
     margin-top: 8px;
   }
 }
+
+
+/* Premium ECU File Service India brand refresh — visual-only overrides */
+:root {
+  --ink: #172733;
+  --ink-soft: #263b49;
+  --muted: #66716a;
+  --lime: #087f5b;
+  --lime-dark: #066b4d;
+  --paper: #f6f7f3;
+  --white: #ffffff;
+  --line: #e1e7e2;
+}
+body { background: var(--paper); color: #172733; }
+.announcement { background: #172733; color: #e1e9e5; }
+.status-dot { background: #d9f16f; }
+.site-header { background: #ffffff; border-bottom-color: #e1e7e2; }
+.brand-mark { background: #172733; }
+.brand-mark svg { stroke: #d9f16f; }
+.brand-name b, .desktop-nav a:hover, .text-link:hover { color: #087f5b; }
+.button-lime, .header-contact {
+  background: #087f5b;
+  color: #ffffff;
+  border-color: #087f5b;
+}
+.button-lime:hover { background: #066b4d; }
+.button-dark { background: #172733; color: #ffffff; }
+.hero { background: #172733; }
+.hero h1 span, .process-heading h2 span, .tools-content h2 span, .contact-banner h2 span { color: #d9f16f; }
+.hero-grid {
+  background-image: linear-gradient(rgba(8,127,91,.18) 1px,transparent 1px),linear-gradient(90deg,rgba(8,127,91,.18) 1px,transparent 1px);
+}
+.button-ghost { border-color: #71818a; }
+.panel, .software-product, .catalogue-index { border-color: #e1e7e2; }
+.catalogue-index { background: #f0f4ef; }
+.catalogue-index h3, .kicker { color: #087f5b; }
+.launch h1 span { color: #087f5b; }
+.launch .panel { border-radius: 10px; }
+.software-product { border-radius: 10px; }
+.step, .check { border-radius: 8px; }
+:focus-visible { outline-color: #087f5b; }

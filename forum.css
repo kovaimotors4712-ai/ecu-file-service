@@ -572,3 +572,20 @@ body.forum-page .forum-header-actions #forum-auth-message{font-size:10px;margin-
 }
 
 .topic-index-link{display:inline-block;text-decoration:none}.topic-index-link:hover{text-decoration:underline}
+
+
+/* Match the shared premium emerald / graphite identity */
+.forum-page { background: #f6f7f3; color: #172733; }
+.forum-hero { background: #172733; }
+.forum-hero h1 span { color: #d9f16f; }
+.forum-kicker { color: #087f5b; }
+.forum-kicker span { background: #087f5b; }
+.forum-page .button-lime { background: #087f5b; color: #fff; border-color: #087f5b; }
+.forum-page .button-lime:hover { background: #066b4d; }
+.forum-page .panel { border-color: #e1e7e2; border-radius: 10px; }
+.forum-page input:focus, .forum-page select:focus, .forum-page textarea:focus { outline-color: #087f5b; border-color: #087f5b; }
+.topic-tag { color: #087f5b; background: #eaf4ef; }
+.topic-card:hover { border-color: #8dbba8; }
+.guide-reference { color: #087f5b; }
+.trust-panel { background: #f0f6f2 !important; border-color: #d7e6dc !important; }
+.forum-hero-meta span { border-color: #536874; }
