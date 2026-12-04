@@ -15,6 +15,7 @@
   let realtimeClient = null;
   let ordersSubscriptionPending = false;
   let unreadMessageTotal = 0;
+  let unreadPrivateReplyTotal = 0;
   let unreadUpdateTotal = 0;
 
   function readSession() {
@@ -339,7 +340,8 @@
       const visibleRows=Array.isArray(rows)?rows.filter(item=>item.request_type!=='software_requirement'):rows;
       const softwareReplyRows=Array.isArray(rows)?rows.filter(item=>item.request_type==='software_requirement'&&String(item.admin_reply||'').trim()):[];
       list.replaceChildren();
-      unreadMessageTotal=(Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0)+unreadPrivateReplyIds.size;
+      unreadPrivateReplyTotal=unreadPrivateReplyIds.size;
+      unreadMessageTotal=(Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0)+unreadPrivateReplyTotal;
       updateAccountNotificationBadge();
       setCustomerDashboardBadge('messages',unreadMessageTotal);
       if((!Array.isArray(visibleRows)||!visibleRows.length)&&!softwareReplyRows.length&&(!Array.isArray(unreadOrderMessages)||!unreadOrderMessages.length)){const empty=document.createElement('p');empty.className='muted';empty.textContent=showHiddenPrivateRequests?'No hidden requests.':'No messages or private replies yet. File-order conversations and team replies will appear here.';list.append(empty);return;}
@@ -390,6 +392,7 @@
       if(messagesPanelVisible){
         (Array.isArray(rows)?rows:[]).forEach(item=>{if(String(item.admin_reply||'').trim())replyReadMap[item.id]=item.admin_reply;});
         savePrivateReplyMap(replyReadMap);
+        unreadPrivateReplyTotal=0;
         unreadMessageTotal=Array.isArray(unreadOrderMessages)?unreadOrderMessages.length:0;
         updateAccountNotificationBadge();
         setCustomerDashboardBadge('messages',unreadMessageTotal);
@@ -460,7 +463,7 @@
         rest(`forum_customer_requests?select=id,title,software_status,updated_at,created_at&user_id=eq.${encodeURIComponent(customerId)}&request_type=eq.software_requirement&customer_hidden_at=is.null&status=neq.closed&order=updated_at.desc&limit=20`).catch(()=>[])
       ]);
       const unreadCount = rows.filter(n => !n.is_read).length;
-      unreadMessageTotal=Array.isArray(unreadMessages)?unreadMessages.length:0;
+      unreadMessageTotal=(Array.isArray(unreadMessages)?unreadMessages.length:0)+unreadPrivateReplyTotal;
       unreadUpdateTotal=unreadCount;
       updateAccountNotificationBadge();
       setCustomerDashboardBadge('updates',unreadCount);
