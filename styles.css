@@ -347,3 +347,6 @@ body { background: var(--paper); color: #172733; }
 .customer-order-payment p{margin:0 0 7px;font-size:12px}
 .customer-order-payment .paid{color:#586b24}.customer-order-payment .pending{color:#a87a2a}
 @media(max-width:520px){.customer-order-files{grid-template-columns:1fr}.customer-order-card .order-timeline{flex-wrap:wrap;line-height:1.8}}
+
+/* Ensure hidden ECU-only choices stay hidden in the Airbag workflow. */
+.ecu-service-option[hidden]{display:none!important}
