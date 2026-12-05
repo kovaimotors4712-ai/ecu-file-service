@@ -2605,7 +2605,7 @@ test('admin dashboard separates software orders and identifies the requesting me
   assert.match(admin, /id="admin-software-orders-list"/);
   assert.match(admin, /memberUsers\.find\(user=>user\.id===row\.user_id\)/);
   assert.match(admin, /Customer: /);
-  assert.match(admin, /Manage quote, payment & delivery/);
+  assert.match(admin, /Manage software order/);
   assert.match(admin, /softwareRows\.sort\(\(a,b\)=>new Date\(b\.created_at/);
   assert.ok(admin.includes('order=created_at.desc&limit=200'));
   assert.match(admin, /key:'messages',title:'Customer Messages'/);
