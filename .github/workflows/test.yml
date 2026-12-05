@@ -39,6 +39,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check server.js
+          node --check razorpay-webhook.js
           node --check app.js
           node --check auth.js
           node --check admin.js
