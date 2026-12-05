@@ -14,6 +14,7 @@ process.env.SUPABASE_ANON_KEY = 'sb_publishable_local_test';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'service_test_key';
 process.env.RAZORPAY_KEY_ID = 'rzp_test_Local123';
 process.env.RAZORPAY_KEY_SECRET = 'test-razorpay-secret-1234567890';
+process.env.RAZORPAY_WEBHOOK_SECRET = 'test-webhook-secret-value-1234567890';
 process.env.PAYPAL_CLIENT_ID = 'paypal_client_test_12345';
 process.env.PAYPAL_CLIENT_SECRET = 'paypal_secret_test_12345';
 process.env.PAYPAL_BASE_URL = 'https://api-m.sandbox.paypal.com';
@@ -25,6 +26,7 @@ process.env.PAYMENT_GATE_SCHEMA_READY = 'true';
 process.env.PUBLIC_APP_URL = 'https://ecufileservice.in';
 
 const { createHttpServer, flushNotificationOutbox, cleanupExpiredCheckoutIntents, setTestUpstreamRequest } = require('./server');
+const { verifySignature } = require('./razorpay-webhook');
 
 const customerId = '10000000-0000-4000-8000-000000000001';
 const adminId = '20000000-0000-4000-8000-000000000001';
@@ -610,12 +612,13 @@ test.after(async () => {
 
 test.beforeEach(() => resetState());
 
-async function call(pathname, { method = 'GET', body, token } = {}) {
+async function call(pathname, { method = 'GET', body, token, headers = {} } = {}) {
   const response = await fetch(`${baseUrl}${pathname}`, {
     method,
     headers: {
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
@@ -624,6 +627,22 @@ async function call(pathname, { method = 'GET', body, token } = {}) {
   try { payload = text ? JSON.parse(text) : null; } catch { payload = text; }
   return { response, payload };
 }
+
+test('Razorpay webhook signature uses the exact raw request bytes and rejects tampering', async () => {
+  const raw = Buffer.from('{"event":"payment.captured","payload":{}}');
+  const signature = require('node:crypto').createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  assert.equal(verifySignature(raw, signature, process.env.RAZORPAY_WEBHOOK_SECRET), true);
+  assert.equal(verifySignature(Buffer.from(raw.toString() + ' '), signature, process.env.RAZORPAY_WEBHOOK_SECRET), false);
+  assert.equal(verifySignature(raw, 'invalid', process.env.RAZORPAY_WEBHOOK_SECRET), false);
+});
+
+test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
+  const result = await call('/api/webhooks/razorpay', {
+    method: 'POST', body: { event: 'payment.captured', payload: {} },
+    headers: { 'x-razorpay-signature': '0'.repeat(64) }
+  });
+  assert.equal(result.response.status, 401);
+});
 
 test('all HTTP responses include baseline security headers including HSTS', async () => {
   const { response } = await call('/api/health');
@@ -1898,31 +1917,23 @@ test('comprehensive security regression tests for notifications and order messag
   assert.equal(customerUpdateMsg.response.status, 404);
 });
 
-test('second-stage payment complete flow: admin creates payment link, customer marks paid via admin', async () => {
+test('second-stage payment requires Razorpay confirmation; admin cannot manually mark paid or reverse it', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
-
-  // 1. Admin sets status to 'Possible'
   await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Possible' } });
-
-  // 2. Admin creates second-stage payment link by entering amount in rupees (e.g. ₹150.00 -> 15000 paise via Razorpay Payment Links API)
   const setAmount = await call('/api/admin/orders/second-stage/create-payment-link', { method: 'POST', token: tokens.admin, body: { orderId, amountRupees: 150 } });
   assert.equal(setAmount.response.status, 200);
   assert.equal(setAmount.payload.order.second_stage_amount, 15000);
   assert.equal(setAmount.payload.order.second_stage_payment_link, 'https://rzp.io/i/test123');
+  assert.equal(setAmount.payload.order.second_stage_payment_link_id, 'plink_TestLocal01');
 
-  // 3. Admin marks second-stage payment paid (manual verification)
   const markPaid = await call('/api/admin/orders/second-stage/mark-paid', { method: 'POST', token: tokens.admin, body: { orderId } });
-  assert.equal(markPaid.response.status, 200);
-  assert.equal(markPaid.payload.order.second_stage_status, 'paid');
-  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&/second-stage payment has been confirmed/i.test(item.message)));
+  assert.equal(markPaid.response.status, 410);
+  const unmarkPaid = await call('/api/admin/orders/second-stage/mark-unpaid', { method: 'POST', token: tokens.admin, body: { orderId } });
+  assert.equal(unmarkPaid.response.status, 410);
 
-  // 4. Check database order: second stage paid, original ₹99 payment fields untouched
   const orderRecord = state.orders.get(orderId);
-  assert.equal(orderRecord.second_stage_status, 'paid');
-  assert.ok(orderRecord.second_stage_paid_at);
-
-  // Original ₹99 payment fields check
+  assert.equal(orderRecord.second_stage_status, 'pending');
   assert.equal(orderRecord.payment_status, 'PAID');
 });
 
