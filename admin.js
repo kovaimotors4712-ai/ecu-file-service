@@ -100,7 +100,8 @@
       orders=await backend.rest(`orders?select=id,customer_id,status,admin_archived_at,category,vehicle_brand,vehicle_type,vehicle_model,vehicle_year,ecu_manufacturer,ecu_model,reading_tool,module_details,selected_services,notes,contact_name,contact_phone,contact_email,payment_status,payment_provider,provider_order_id,provider_payment_id,verification_amount_paise,second_stage_amount,second_stage_status,second_stage_paid_at,second_stage_payment_link,created_at,updated_at,order_files!order_files_order_id_fkey(id,kind,original_name,object_path,size_bytes,created_at),order_attachments!order_attachments_order_id_fkey(id,kind,original_name,object_path,mime_type,size_bytes,created_at)&admin_archived_at=${showArchivedOrders?'not.is.null':'is.null'}&order=created_at.desc&limit=500`);
       if(!Array.isArray(orders))throw new Error('The orders response was not a list.');
       try {
-        const revisionNotifications = await backend.rest('notifications?select=order_id,message,created_at&order=created_at.desc&limit=500');
+        const revisionResult = await adminApi('/api/admin/orders/revision-status');
+        const revisionNotifications = revisionResult.notifications;
         adminOrderNotifications = Array.isArray(revisionNotifications) ? revisionNotifications : [];
       } catch (notificationLoadError) {
         adminOrderNotifications = [];
@@ -217,7 +218,7 @@
       return '<details class="admin-order-detail">'+
         '<summary class="admin-order-summary">'+
           '<span class="admin-order-summary-main"><b>'+escape(compactTitle)+'</b><small>ORDER '+escape(shortId)+' · '+escape(new Date(order.created_at).toLocaleDateString('en-IN'))+'</small></span>'+
-          '<span class="admin-order-summary-meta"><span class="admin-status-badge">'+escape(order.status)+'</span><small>'+escape(originalLabel)+' · '+escape(resultLabel)+'</small></span>'+
+          '<span class="admin-order-summary-meta"><span class="admin-status-badge">'+escape(displayStatus)+'</span><small>'+escape(originalLabel)+' · '+escape(resultLabel)+'</small></span>'+
           '<span class="admin-order-summary-toggle" aria-hidden="true">Open</span>'+
         '</summary>'+
         '<article class="admin-order" data-order-id="'+escape(order.id)+'">'+
@@ -227,7 +228,7 @@
             '<h2>'+escape(order.vehicle_year?(order.vehicle_year+' '):'')+escape(order.vehicle_brand)+' '+escape(order.vehicle_model)+'</h2>'+
             '<time>'+escape(new Date(order.created_at).toLocaleString())+'</time>'+
           '</div>'+
-          '<span class="admin-status-badge">'+escape(order.status)+'</span>'+
+          '<span class="admin-status-badge">'+escape(displayStatus)+'</span>'+
         '</div>'+
         '<div class="admin-order-grid">'+
           '<div><small>CUSTOMER</small><b>'+escape(order.contact_name)+' · '+escape(order.contact_phone)+'<br>'+escape(order.contact_email||'')+'</b></div>'+
