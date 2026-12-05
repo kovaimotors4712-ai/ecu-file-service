@@ -91,7 +91,7 @@
     }
     return result;
   }
-  async function upload(bucketPath, file) {
+  async function upload(bucketPath, file, { allowExisting = false } = {}) {
     const token = await accessToken();
     if (!token) throw new Error('Sign in before uploading a private file.');
     const encoded = bucketPath.split('/').map(encodeURIComponent).join('/');
@@ -100,8 +100,17 @@
     });
     const raw = await response.text();
     let result; try { result = raw ? JSON.parse(raw) : null; } catch { result = raw; }
-    if (!response.ok && response.status !== 409) throw new Error(result?.message || result?.error || `File upload failed (${response.status})`);
-    return result || { duplicate: response.status === 409 };
+    // Storage may return HTTP 400 for its KeyAlreadyExists/ResourceAlreadyExists
+    // conflict. Checkout callers may proceed only provisionally: the server's
+    // staging endpoint re-downloads and verifies the exact size and SHA-256
+    // (and validates both Airbag photo signatures) before payment can begin.
+    const verifiedLaterDuplicate = allowExisting && response.status === 400 &&
+      result?.code === 'KeyAlreadyExists' &&
+      result?.error === 'Duplicate' &&
+      result?.message === 'The resource already exists' &&
+      String(result?.statusCode) === '409';
+    if (!response.ok && response.status !== 409 && !verifiedLaterDuplicate) throw new Error(result?.message || result?.error || `File upload failed (${response.status})`);
+    return result || { duplicate: response.status === 409 || verifiedLaterDuplicate };
   }
   async function download(bucketPath) {
     const token = await accessToken();
