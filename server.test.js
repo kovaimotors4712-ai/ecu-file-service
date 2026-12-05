@@ -1545,7 +1545,7 @@ test('static source contains category field isolation, provider routes, Resend, 
   const serverSource = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   assert.match(app,/category === 'ECU'/);
   assert.match(styles,/\.ecu-service-option\[hidden\]\s*\{\s*display:\s*none\s*!important/i);
-  assert.match(auth,/MODIFIED \/ PROCESSED FILE/);
+  assert.match(auth,/COMPLETED FILE/);
   assert.match(auth,/statusStepMap/);
   assert.match(auth,/Original file not available/);
   assert.match(auth,/customer-original-download/);
@@ -2541,7 +2541,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(customer, /Hide from history/);
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
   assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
-  assert.match(html, /styles\.css\?v=20261204-homepage-conversion/);
+  assert.match(html, /styles\.css\?v=20261205-customer-order-download-ux/);
   assert.match(html, /auth\.js\?v=20261205-airbag-upload-retry/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /software_payment_link_id is not null/);
