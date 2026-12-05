@@ -402,9 +402,7 @@ declare
   v_request public.forum_customer_requests%rowtype;
   v_status text;
 begin
-  if coalesce(current_setting('role', true), '') <> 'service_role' then
-    raise exception 'Service role required' using errcode='42501';
-  end if;
+  -- EXECUTE is revoked from PUBLIC/anon/authenticated and granted only to service_role.
   if p_request_id is null
      or p_payment_link_id is null or p_payment_link_id !~ '^plink_[A-Za-z0-9]+$'
      or p_payment_id is null or p_payment_id !~ '^pay_[A-Za-z0-9]+$'
