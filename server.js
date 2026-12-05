@@ -242,6 +242,17 @@ async function readJson(request, limit = maxJsonBytes) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { throw Object.assign(new Error('Request body must be valid JSON.'), { statusCode: 400 }); }
 }
+async function readBinary(request, limit) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request) {
+    bytes += chunk.length;
+    if (bytes > limit) throw Object.assign(new Error('The uploaded file exceeds the 50 MB limit.'), { statusCode: 413 });
+    chunks.push(chunk);
+  }
+  if (!bytes) throw Object.assign(new Error('Choose a non-empty file to upload.'), { statusCode: 400 });
+  return Buffer.concat(chunks, bytes);
+}
 
 async function requireCustomer(request) {
   const token = bearerToken(request);
@@ -833,28 +844,36 @@ async function handleAdminStatus(request, response) {
     if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
     const body = await readJson(request);
     if (!/^[0-9a-f-]{36}$/i.test(String(body?.orderId || ''))) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
-    const statuses = ['New', 'File Review', 'Processing', 'Possible', 'Not Possible', 'Completed', 'Cancelled', 'Payment Pending'];
+    const statuses = ['New', 'File Review', 'Processing', 'Possible', 'Not Possible', 'Completed', 'Cancelled', 'Payment Pending', 'Revision Requested', 'Revision In Progress', 'Updated File Delivered'];
     if (!statuses.includes(body?.status)) { jsonResponse(response, 400, { error: 'Invalid order status.' }); return true; }
+    const storedStatus = body.status === 'Revision Requested' ? 'File Review' : body.status === 'Revision In Progress' ? 'Processing' : body.status === 'Updated File Delivered' ? 'Completed' : body.status;
     const orderId = String(body.orderId);
-    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status`, { timeoutMs: 15000 });
+    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,updated_at`, { timeoutMs: 15000 });
     if (!responseDb.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await responseDb.json();
     const current = rows?.[0];
     if (!current) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
-    if (body.status === 'Completed') {
-      const files = await supabaseRequest(admin.token, `rest/v1/order_files?select=id&order_id=eq.${encodeURIComponent(orderId)}&kind=eq.processed&limit=1`, { timeoutMs: 15000 });
-      if (!files.ok || (await files.json()).length === 0) { jsonResponse(response, 409, { error: 'Upload a processed file before marking the order Completed.' }); return true; }
+    if (body.status === 'Completed' || body.status === 'Updated File Delivered') {
+      const files = await supabaseRequest(admin.token, `rest/v1/order_files?select=id,created_at&order_id=eq.${encodeURIComponent(orderId)}&owner_id=eq.${encodeURIComponent(current.customer_id)}&kind=eq.processed&order=created_at.desc&limit=1`, { timeoutMs: 15000 });
+      const latestFile = files.ok ? (await files.json())?.[0] : null;
+      if (!latestFile) { jsonResponse(response, 409, { error: 'Upload a processed file before marking the order complete.' }); return true; }
+      if (body.status === 'Updated File Delivered' && current.updated_at && new Date(latestFile.created_at || 0).getTime() <= new Date(current.updated_at).getTime()) { jsonResponse(response, 409, { error: 'Upload the revised file after setting Revision In Progress, then mark it Updated File Delivered.' }); return true; }
     }
-    const updated = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH', prefer: 'return=representation', body: { status: body.status }, timeoutMs: 15000 });
+    const updated = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH', prefer: 'return=representation', body: { status: storedStatus }, timeoutMs: 15000 });
     if (!updated.ok) {
       const err = await updated.json().catch(() => null);
       jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'The order status could not be saved.' }); return true;
     }
     const updatedOrder = (await updated.json())?.[0] || null;
-    if (updatedOrder && current.status !== body.status) {
-      const message = body.status === 'Completed'
+    if (updatedOrder && (current.status !== storedStatus || ['Revision Requested','Revision In Progress','Updated File Delivered'].includes(body.status))) {
+      const revisionMessages = {
+        'Revision Requested': 'Revision Requested: We have received your file modification request. Our team will review the requested changes.',
+        'Revision In Progress': 'Revision In Progress: Our team is working on the requested file corrections.',
+        'Updated File Delivered': 'Updated File Delivered: Your revised ECU file is ready. Open My Account → My Orders to download the latest version.'
+      };
+      const message = revisionMessages[body.status] || (body.status === 'Completed'
         ? 'Your ECU file is ready for download. Open My Account → My Orders to download your processed file.'
-        : `Your order status has been updated to: ${body.status}. Open My Account → My Orders to view the latest details.`;
+        : `Your order status has been updated to: ${body.status}. Open My Account → My Orders to view the latest details.`);
       await createCustomerOrderNotification(current.customer_id, orderId, message);
     }
     jsonResponse(response, 200, { order: updatedOrder });
@@ -1666,6 +1685,56 @@ async function handleCustomerSoftwareRequestNotification(request, response) {
     jsonResponse(response, error.statusCode || 500, { error: error.message || 'Admin notification could not be sent.' });
     return true;
   }
+}
+
+async function handleAdminUploadSoftwareDelivery(request, response) {
+  if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  try {
+    const admin = await requireAdmin(request);
+    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
+    if (!supabaseServiceRoleKey) { jsonResponse(response, 503, { error: 'Secure software upload is not configured on the server.' }); return true; }
+    const requestId = String(request.headers['x-software-request-id'] || '');
+    if (!/^[0-9a-f-]{36}$/i.test(requestId)) { jsonResponse(response, 400, { error: 'Invalid software request reference.' }); return true; }
+    let originalName = 'software.bin';
+    try { originalName = decodeURIComponent(String(request.headers['x-file-name'] || 'software.bin')); } catch {}
+    originalName = originalName.replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^\.+/, '').slice(-180) || 'software.bin';
+    const extension = path.extname(originalName).toLowerCase();
+    const allowedExtensions = new Set(['.bin','.hex','.zip','.rar','.pdf','.txt','.7z','.ori','.mod']);
+    if (!allowedExtensions.has(extension)) { jsonResponse(response, 415, { error: 'This file type is not supported for software delivery.' }); return true; }
+    const mimeType = String(request.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().slice(0,120) || 'application/octet-stream';
+    const bytes = await readBinary(request, 50 * 1024 * 1024);
+    const loaded = await supabaseRequest(serviceToken(), 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,request_type,software_status,software_product_id&limit=1', { timeoutMs: 12000 });
+    if (!loaded.ok) { jsonResponse(response, 502, { error: 'Software request could not be checked before upload.' }); return true; }
+    const row = (await loaded.json())?.[0];
+    if (!row || row.request_type !== 'software_requirement' || !row.software_product_id) { jsonResponse(response, 404, { error: 'Software request was not found.' }); return true; }
+    if (!['paid','delivered'].includes(String(row.software_status || '').toLowerCase())) { jsonResponse(response, 409, { error: 'Verify the Razorpay payment before uploading the customer deliverable.' }); return true; }
+    const objectPath = 'software-deliveries/'+requestId+'/'+crypto.randomUUID()+'_'+originalName;
+    const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
+    const uploaded = await requestHttps(supabaseUrl+'/storage/v1/object/private-ecu-files/'+encodedPath, {
+      method: 'POST',
+      headers: { apikey: supabaseServiceRoleKey, Authorization: 'Bearer '+supabaseServiceRoleKey, 'Content-Type': mimeType, 'x-upsert': 'false' },
+      body: bytes,
+      timeoutMs: 60000
+    });
+    if (!uploaded.ok) {
+      const detail = await uploaded.text().catch(() => '');
+      console.error('[software-delivery-upload] Storage rejected upload', { requestId, status: uploaded.status, detail: String(detail).slice(0,250) });
+      jsonResponse(response, uploaded.status === 413 ? 413 : 502, { error: 'Supabase Storage could not save the software file. Check the private delivery bucket and file-size limit.' }); return true;
+    }
+    const saved = await supabaseRequest(serviceToken(), 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId), {
+      method: 'PATCH', prefer: 'return=representation',
+      body: { software_delivery_path: objectPath, software_delivery_name: originalName.slice(0,255), software_delivery_url: null, updated_at: new Date().toISOString() },
+      timeoutMs: 15000
+    });
+    if (!saved.ok) {
+      await requestHttps(supabaseUrl+'/storage/v1/object/private-ecu-files/'+encodedPath, { method:'DELETE', headers:{apikey:supabaseServiceRoleKey,Authorization:'Bearer '+supabaseServiceRoleKey}, timeoutMs:15000 }).catch(()=>{});
+      jsonResponse(response, 502, { error: 'The file uploaded, but its delivery record could not be saved. Please retry.' }); return true;
+    }
+    jsonResponse(response, 201, { uploaded: true, fileName: originalName, item: (await saved.json())?.[0] || null });
+  } catch (error) {
+    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Private software upload failed.' });
+  }
+  return true;
 }
 
 async function handleCustomerSoftwareDownload(request, response) {
@@ -2609,7 +2678,8 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/advertising/inquiries') return handleAdvertisingInquiry(request, response);
   if (url.pathname === '/api/site-settings') return handlePublicSiteSettings(request, response);
   if (url.pathname === '/api/admin/site-settings') return handleAdminSiteSettings(request, response);
-  if (url.pathname === '/api/admin/software-requests/payment-link') return handleAdminCreateSoftwarePaymentLink(request, response);
+  if (url.pathname === '/api/admin/software-requests/upload-file') return handleAdminUploadSoftwareDelivery(request, response);
+   if (url.pathname === '/api/admin/software-requests/payment-link') return handleAdminCreateSoftwarePaymentLink(request, response);
   if (url.pathname === '/api/admin/software-requests/verify-payment') return handleAdminVerifySoftwarePayment(request, response);
   if (url.pathname === '/api/customer/software-request-notification') return handleCustomerSoftwareRequestNotification(request, response);
   if (url.pathname === '/api/customer/software-download') return handleCustomerSoftwareDownload(request, response);
