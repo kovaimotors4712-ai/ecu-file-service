@@ -3517,10 +3517,6 @@ test('Razorpay payment.captured webhook finalizes Advertising quote payment thro
   assert.equal(finalizeCalls,1);
   assert.equal(adminAlerts,1);
 });
-/);
-  assert.ok(migration.includes("p_payment_id is null or p_payment_id !~ '^pay_[A-Za-z0-9]+  assert.match(migration, /get diagnostics v_rows = row_count/);
-  assert.equal((migration.match(/\bcommit;/gi) || []).length, 1);
-});
 
 test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
   const result = await call('/api/webhooks/razorpay', {
@@ -6355,15 +6351,6 @@ test('Razorpay payment.captured webhook finalizes Advertising quote payment thro
   assert.equal(result.body.processed,true);
   assert.equal(finalizeCalls,1);
   assert.equal(adminAlerts,1);
-});
-/);
-  assert.match(migration, /create or replace function public\\.efsi_finalize_software_payment_webhook/);
-  assert.match(migration, /security definer[\\s\\S]*?set search_path = ''/);
-  assert.match(migration, /revoke all on function public\\.efsi_finalize_software_payment_webhook/);
-  assert.match(migration, /grant execute on function public\\.efsi_finalize_software_payment_webhook[\\s\\S]*?to service_role/);
-
-  assert.match(migration, /get diagnostics v_rows = row_count/);
-  assert.equal((migration.match(/\bcommit;/gi) || []).length, 1);
 });
 
 test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
@@ -12038,15 +12025,6 @@ test('Razorpay payment.captured webhook finalizes Advertising quote payment thro
   assert.equal(result.body.processed,true);
   assert.equal(finalizeCalls,1);
   assert.equal(adminAlerts,1);
-});
-/);
-  assert.match(migration, /create or replace function public\\.efsi_finalize_software_payment_webhook/);
-  assert.match(migration, /security definer[\\s\\S]*?set search_path = ''/);
-  assert.match(migration, /revoke all on function public\\.efsi_finalize_software_payment_webhook/);
-  assert.match(migration, /grant execute on function public\\.efsi_finalize_software_payment_webhook[\\s\\S]*?to service_role/);
-
-  assert.match(migration, /get diagnostics v_rows = row_count/);
-  assert.equal((migration.match(/\bcommit;/gi) || []).length, 1);
 });
 
 test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
