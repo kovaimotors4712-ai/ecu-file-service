@@ -390,6 +390,26 @@
           uploaded_by: session.user.id
         }
       });
+      let completionStatusMessage = 'Processed file uploaded and linked successfully.';
+      const secondStagePending = Number(order?.second_stage_amount || 0) > 0 &&
+        String(order?.second_stage_status || 'pending').toLowerCase() !== 'paid';
+      if (secondStagePending) {
+        completionStatusMessage = 'Processed file uploaded. The second payment is still pending, so the order status was not changed.';
+      } else {
+        const nextStatus = hadProcessedFile ? 'Updated File Delivered' : 'Completed';
+        try {
+          await backend.rest('orders?id=eq.' + encodeURIComponent(id), {
+            method: 'PATCH',
+            body: { status: nextStatus }
+          });
+          completionStatusMessage = hadProcessedFile
+            ? 'Revised file uploaded. Order status updated to Updated File Delivered.'
+            : 'Processed file uploaded. Order status updated to Completed.';
+        } catch (statusError) {
+          completionStatusMessage = 'File uploaded, but the order status could not be updated automatically. Please update it manually: ' + statusError.message;
+          console.warn('Processed file uploaded, but automatic order completion failed:', statusError.message);
+        }
+      }
       try {
         const notificationToken = await backend.getAccessToken();
         const notificationResponse = await fetch('/api/admin/orders/processed-file-notification', {
@@ -401,7 +421,7 @@
       } catch (notificationError) {
         console.warn('Processed file was uploaded, but its member notification request failed:', notificationError.message);
       }
-      if (local) local.textContent = 'Processed file uploaded and linked successfully. Member notification sent when available.';
+      if (local) local.textContent = completionStatusMessage + ' Member notification sent when available.';
       await loadOrders();
     } catch (error) {
       if (local) {

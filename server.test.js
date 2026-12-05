@@ -1545,9 +1545,17 @@ test('static source contains category field isolation, provider routes, Resend, 
   const serverSource = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   assert.match(app,/category === 'ECU'/);
   assert.match(styles,/\.ecu-service-option\[hidden\]\s*\{\s*display:\s*none\s*!important/i);
-  assert.match(auth,/MODIFIED \/ PROCESSED FILE/);
+  assert.match(auth,/COMPLETED FILE/);
+  assert.match(auth,/FIRST PAYMENT/);
+  assert.match(auth,/SECOND PAYMENT/);
+  assert.match(auth,/Download Completed File/);
+  assert.match(auth,/PAY NOW/);
+  assert.match(auth,/customer-first-payment/);
+  assert.ok(admin.includes("const nextStatus = hadProcessedFile ? 'Updated File Delivered' : 'Completed'"));
+  assert.match(admin,/secondStagePending/);
+  assert.match(styles,/min-height: 52px/);
   assert.match(auth,/statusStepMap/);
-  assert.match(auth,/Original file record unavailable/);
+  assert.match(auth,/Original file not available/);
   assert.match(auth,/customer-original-download/);
   assert.ok(auth.includes('content\\/'));
   assert.match(auth,/Revision In Progress/);
@@ -1930,7 +1938,7 @@ test('SEO: duplicate /index.html homepage permanently redirects to the canonical
 
 test('regression test: index.html references auth.js with version parameter and server serves static assets correctly', async () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('auth.js?v=20261205-airbag-upload-retry'));
+  assert.ok(indexHtml.includes('auth.js?v=20261205-customer-order-status-ux'));
   assert.ok(indexHtml.includes('app.js?v=20261205-airbag-upload-retry'));
   assert.ok(indexHtml.includes('supabase.js?v=ba583d0'));
 });
@@ -2105,7 +2113,7 @@ test('payment finalization and notification failures are visible in safe operati
 test('updated customer and admin scripts use cache-busted recovery assets', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(indexSource, /auth\.js\?v=20261205-customer-order-status-ux/);
   assert.match(indexSource, /app\.js\?v=20261205-airbag-upload-retry/);
   assert.ok(adminSource.includes('auth.js?v=20261205-admin-customer-orders'));
 });
@@ -2120,7 +2128,7 @@ test('saved checkout shows immediate payment-check feedback and bounded recovery
   assert.match(authSource, /Loading the saved checkout timed out/);
   assert.match(authSource, /No new payment was started/);
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(indexSource, /auth\.js\?v=20261205-customer-order-status-ux/);
 });
 test('second-stage trigger permits normal first-stage paid-order inserts with default pending state', () => {
   const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261017_fix_second_stage_insert_guard.sql'), 'utf8');
@@ -2511,7 +2519,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
-  assert.ok(adminHtml.includes('admin.js?v=20261205-revision-status-display'));
+  assert.ok(adminHtml.includes('admin.js?v=20261205-auto-complete-upload'));
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
@@ -2541,8 +2549,8 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(customer, /Hide from history/);
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
   assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
-  assert.match(html, /styles\.css\?v=20261204-homepage-conversion/);
-  assert.match(html, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(html, /styles\.css\?v=20261205-customer-order-download-ux/);
+  assert.match(html, /auth\.js\?v=20261205-customer-order-status-ux/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /software_payment_link_id is not null/);
   assert.match(migration, /Use Hide from history instead/);
@@ -2586,7 +2594,7 @@ test('customer account hides sign-in controls after successful login and shows s
   assert.match(customer, /You’re signed in/);
   assert.match(customer, /My account · Signed in/);
   assert.match(customer, /Account confirmed\. You’re signed in and can view your orders below\./);
-  assert.match(html, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(html, /auth\.js\?v=20261205-customer-order-status-ux/);
 });
 
 
@@ -2775,7 +2783,7 @@ test('admin order rendering loads revision notifications before displaying revis
   assert.match(source, /adminApi\('\/api\/admin\/orders\/revision-status'\)/);
   assert.match(source, /adminOrderNotifications = Array\.isArray\(revisionNotifications\) \? revisionNotifications : \[\]/);
   assert.match(source, /Array\.isArray\(adminOrderNotifications\)/);
-  assert.ok(html.includes('admin.js?v=20261205-revision-status-display'));
+  assert.ok(html.includes('admin.js?v=20261205-auto-complete-upload'));
 });
 
 test('admin dashboard validates its access token and loads sections independently', () => {
@@ -2786,7 +2794,7 @@ test('admin dashboard validates its access token and loads sections independentl
   assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
   assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
   assert.match(html, /auth\.js\?v=20261205-admin-customer-orders/);
-  assert.ok(html.includes('admin.js?v=20261205-revision-status-display'));
+  assert.ok(html.includes('admin.js?v=20261205-auto-complete-upload'));
 });
 
 test('admin dashboard separates software orders and identifies the requesting member', () => {
