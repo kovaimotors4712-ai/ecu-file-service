@@ -250,8 +250,8 @@
     const isAdmin = isAdminAccount();
     const dashboardNav = document.querySelector('#customer-dashboard-nav');
     const dashboardPanels = document.querySelector('#customer-dashboard-panels');
-    if (dashboardNav) dashboardNav.hidden = !signedIn || isAdmin;
-    if (dashboardPanels) dashboardPanels.hidden = !signedIn || isAdmin;
+    if (dashboardNav) dashboardNav.hidden = !signedIn;
+    if (dashboardPanels) dashboardPanels.hidden = !signedIn;
     const adminShortcut = document.querySelector('.admin-shortcut');
     if (adminShortcut) adminShortcut.hidden = !isAdmin;
     const triggerLabel = trigger?.querySelector('#account-trigger-label');
@@ -264,7 +264,7 @@
     const resetLink = document.querySelector('.auth-reset');
     if (resetLink) resetLink.hidden = signedIn || showEmailVerification;
     if (accountTitle && signedIn) accountTitle.textContent = 'You’re signed in';
-    if (accountIntro && signedIn) accountIntro.textContent = isAdmin ? 'Admin access is active. Use the Admin Dashboard to manage customer orders, software requests and messages.' : 'Your account is active. Check your orders, payment status, saved checkouts and updates from our team below.';
+    if (accountIntro && signedIn) accountIntro.textContent = isAdmin ? 'Admin access is active. You can also use My Orders, Messages, Payments and Updates for this same account.' : 'Your account is active. Check your orders, payment status, saved checkouts and updates from our team below.';
     if (showEmailVerification && accountTitle) accountTitle.textContent = 'Confirm your email';
     if (showEmailVerification && accountIntro) accountIntro.textContent = 'Your account request has been received. One more step is required before you can sign in.';
     if (accountTitle && !signedIn && !showEmailVerification && !resetForm?.hidden && authEvent === 'PASSWORD_RECOVERY') accountTitle.textContent = 'Set a new password';
@@ -273,11 +273,11 @@
     const ordersPanel = document.querySelector('#customer-orders');
     const pendingPanel = document.querySelector('#pending-checkouts');
     const notificationPanel = document.querySelector('#customer-notifications');
-    if (ordersPanel) ordersPanel.hidden = !signedIn || isAdmin;
-    const privateRequestsPanel=document.querySelector('#customer-private-requests');if(privateRequestsPanel)privateRequestsPanel.hidden=!signedIn || isAdmin;
-    if (pendingPanel) pendingPanel.hidden = !signedIn || isAdmin;
-    if (notificationPanel) notificationPanel.hidden = !signedIn || isAdmin;
-    if (signedIn && !isAdmin) {
+    if (ordersPanel) ordersPanel.hidden = !signedIn;
+    const privateRequestsPanel=document.querySelector('#customer-private-requests');if(privateRequestsPanel)privateRequestsPanel.hidden=!signedIn;
+    if (pendingPanel) pendingPanel.hidden = !signedIn;
+    if (notificationPanel) notificationPanel.hidden = !signedIn;
+    if (signedIn) {
       loadCustomerNotifications();
       subscribeToOrders();
       if (dialog?.open) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); }

@@ -3004,7 +3004,7 @@ test('private Telegram admin alerts are server-side and do not require new Supab
   assert.match(store, /return=representation/);
   assert.match(store, /software-request-notification/);
   assert.match(auth, /function isAdminAccount\(\)/);
-  assert.match(auth, /ordersPanel\.hidden = !signedIn \|\| isAdmin/);
+  assert.match(auth, /ordersPanel\.hidden = !signedIn;/);
   assert.doesNotMatch(server, /create table.*telegram/i);
 });
 
@@ -3042,4 +3042,14 @@ test('admin UI exposes processed-result deletion and administrator message edit/
   assert.match(adminJs, /data-admin-edit-message/);
   assert.match(adminJs, /data-admin-delete-message/);
   assert.ok(authJs.includes("event: '*', schema: 'public', table: 'order_messages'"));
+});
+
+
+test('administrator account retains its own customer dashboard and customer-side data loading', () => {
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(auth, /if \(dashboardNav\) dashboardNav\.hidden = !signedIn;/);
+  assert.match(auth, /if \(dashboardPanels\) dashboardPanels\.hidden = !signedIn;/);
+  assert.match(auth, /if \(ordersPanel\) ordersPanel\.hidden = !signedIn;/);
+  assert.match(auth, /if \(signedIn\) \{\s*loadCustomerNotifications\(\);\s*subscribeToOrders\(\);/);
+  assert.doesNotMatch(auth, /ordersPanel\.hidden = !signedIn \|\| isAdmin/);
 });
