@@ -406,10 +406,8 @@ begin
     raise exception 'Service role required' using errcode='42501';
   end if;
   if p_request_id is null
-     or p_payment_link_id is null or p_payment_link_id !~ '^plink_[A-Za-z0-9]+
-
-     or p_payment_id is null or p_payment_id !~ '^pay_[A-Za-z0-9]+
-
+     or p_payment_link_id is null or p_payment_link_id !~ '^plink_[A-Za-z0-9]+$'
+     or p_payment_id is null or p_payment_id !~ '^pay_[A-Za-z0-9]+$'
      or p_amount_paise is null or p_amount_paise < 1 then
     raise exception 'Invalid verified software payment data' using errcode='22023';
   end if;
