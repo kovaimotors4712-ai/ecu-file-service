@@ -1600,7 +1600,7 @@ async function cleanupExpiredSoftwareRequests() {
   const token = serviceToken();
   const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   const eligible = 'request_type=eq.software_requirement&software_status=eq.requested&status=eq.open&admin_archived_at=is.null&customer_hidden_at=is.null&updated_at=lt.' + encodeURIComponent(cutoff) + '&quoted_price_paise=is.null&software_payment_link_id=is.null&software_payment_link=is.null&software_delivery_path=is.null&software_delivery_url=is.null&software_delivery_name=is.null&software_payment_verified_at=is.null';
-  const removed = await supabaseRequest(token, 'rest/v1/forum_customer_requests?' + eligible, {
+  const removed = await supabaseRequest(token, 'rest/v1/forum_customer_requests?select=id&' + eligible, {
     method: 'DELETE', prefer: 'return=representation', timeoutMs: 15000
   });
   if (!removed.ok) throw new Error('Could not permanently expire stale software requests.');
