@@ -1017,8 +1017,12 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       return true;
     }
     if (order.second_stage_payment_link_id) {
-      jsonResponse(response, 409, { error: 'A second-stage Razorpay payment link already exists. Use the existing link; do not create another active link.' });
-      return true;
+      const previousLink = await razorpayApi('payment_links/' + encodeURIComponent(order.second_stage_payment_link_id));
+      const previousStatus = String(previousLink?.status || '').toLowerCase();
+      if (!['expired', 'cancelled'].includes(previousStatus)) {
+        jsonResponse(response, 409, { error: previousStatus === 'paid' ? 'Razorpay reports this second-stage payment link as paid. Wait for automatic verification; do not create another link.' : 'An active second-stage Razorpay payment link already exists. Use the existing link or wait until it expires before creating another.' });
+        return true;
+      }
     }
 
     // Call Razorpay Payment Links API using server-side credentials
@@ -1709,11 +1713,19 @@ async function handleAdminCreateSoftwarePaymentLink(request, response) {
     if (!/^[0-9a-f-]{36}$/i.test(requestId)) { jsonResponse(response, 400, { error: 'Invalid software request reference.' }); return true; }
     if (!Number.isFinite(rupees) || rupees <= 0 || !Number.isSafeInteger(Math.round(rupees * 100))) { jsonResponse(response, 400, { error: 'Enter a valid price greater than zero.' }); return true; }
     const amountPaise = Math.round(rupees * 100);
-    const loaded = await supabaseRequest(admin.token, 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,title,body,request_type,software_product_id,software_status,quoted_price_paise,software_payment_link,user_id,admin_reply&limit=1', { timeoutMs: 12000 });
+    const loaded = await supabaseRequest(admin.token, 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,title,body,request_type,software_product_id,software_status,quoted_price_paise,software_payment_link,software_payment_link_id,user_id,admin_reply&limit=1', { timeoutMs: 12000 });
     if (!loaded.ok) { jsonResponse(response, 502, { error: 'Software request could not be loaded.' }); return true; }
     const rows = await loaded.json(); const row = rows?.[0];
     if (!row || row.request_type !== 'software_requirement') { jsonResponse(response, 404, { error: 'Software customer request was not found. Refresh the customer request list and retry.' }); return true; }
     if (['paid','delivered','cancelled'].includes(String(row.software_status || '').toLowerCase())) { jsonResponse(response, 409, { error: 'A payment link cannot be generated for this request status.' }); return true; }
+    if (row.software_payment_link_id) {
+      const previousLink = await razorpayApi('payment_links/' + encodeURIComponent(row.software_payment_link_id));
+      const previousStatus = String(previousLink?.status || '').toLowerCase();
+      if (!['expired', 'cancelled'].includes(previousStatus)) {
+        jsonResponse(response, 409, { error: previousStatus === 'paid' ? 'Razorpay reports this payment link as paid. Wait for automatic verification; do not create another link.' : 'An active Razorpay payment link already exists. Use the existing link or wait until it expires before creating another.' });
+        return true;
+      }
+    }
     const link = await razorpayApi('payment_links', { method:'POST', body:{
       amount: amountPaise, currency:'INR', accept_partial:false,
       description: String(row.title || 'Software purchase').slice(0,240),
