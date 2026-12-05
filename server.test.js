@@ -2413,7 +2413,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
-  assert.ok(adminHtml.includes('admin.js?v=20261205-processed-file-registration-fix'));
+  assert.ok(adminHtml.includes('admin.js?v=20261205-admin-message-file-management'));
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
@@ -2677,7 +2677,7 @@ test('admin order rendering loads revision notifications before displaying revis
   assert.match(source, /backend\.rest\('notifications\?select=order_id,message,created_at&order=created_at\.desc&limit=500'\)/);
   assert.match(source, /adminOrderNotifications = Array\.isArray\(revisionNotifications\) \? revisionNotifications : \[\]/);
   assert.match(source, /Array\.isArray\(adminOrderNotifications\)/);
-  assert.ok(html.includes('admin.js?v=20261205-processed-file-registration-fix'));
+  assert.ok(html.includes('admin.js?v=20261205-admin-message-file-management'));
 });
 
 test('admin dashboard validates its access token and loads sections independently', () => {
@@ -2688,7 +2688,7 @@ test('admin dashboard validates its access token and loads sections independentl
   assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
   assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
   assert.match(html, /auth\.js\?v=20261205-file-revision-workflow/);
-  assert.ok(html.includes('admin.js?v=20261205-processed-file-registration-fix'));
+  assert.ok(html.includes('admin.js?v=20261205-admin-message-file-management'));
 });
 
 test('admin dashboard separates software orders and identifies the requesting member', () => {
@@ -3041,5 +3041,5 @@ test('admin UI exposes processed-result deletion and administrator message edit/
   assert.match(adminJs, /data-admin-delete-processed/);
   assert.match(adminJs, /data-admin-edit-message/);
   assert.match(adminJs, /data-admin-delete-message/);
-  assert.match(authJs, /event: '\\*', schema: 'public', table: 'order_messages'/);
+  assert.ok(authJs.includes("event: '*', schema: 'public', table: 'order_messages'"));
 });
