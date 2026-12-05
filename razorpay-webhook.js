@@ -178,7 +178,10 @@ async function handlePaymentLinkPaid(deps, event) {
       return;
     }
     if (order.status !== 'Possible' || order.second_stage_status !== 'pending') throw new Error('Second-stage payment is not awaiting payment for this order.');
-    const saved = await patch(deps, 'orders', 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible&second_stage_status=eq.pending&second_stage_payment_link_id=eq.' + encodeURIComponent(linkId), {
+    const savedFilter = legacyLinkMatch
+      ? 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible&second_stage_status=eq.pending&second_stage_payment_link_id=is.null&second_stage_payment_link=eq.' + encodeURIComponent(order.second_stage_payment_link)
+      : 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible&second_stage_status=eq.pending&second_stage_payment_link_id=eq.' + encodeURIComponent(linkId);
+    const saved = await patch(deps, 'orders', savedFilter, {
       second_stage_status: 'paid', second_stage_paid_at: new Date().toISOString(),
       second_stage_razorpay_payment_id: paymentId,
       second_stage_payment_link_id: linkId
