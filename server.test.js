@@ -1231,6 +1231,13 @@ test('admin can explicitly set Possible status', async () => {
   assert.equal(statusNotifications.length,1);
 });
 
+test('New is an initial file-order state, not a selectable admin update status', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  assert.match(adminSource, /displayStatus==='New'\?'<option value="" selected disabled>Choose next status…<\\/option>'/);
+  assert.doesNotMatch(adminSource, /New · initial status/);
+  assert.match(adminSource, /const statuses=\['File Review','Processing','Possible','Not Possible','Completed','Cancelled','Payment Pending','Revision Requested','Revision In Progress','Updated File Delivered'\]/);
+});
+
 test('admin file revision workflow publishes clear member-facing statuses and requires a fresh revised file', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
