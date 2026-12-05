@@ -2268,6 +2268,13 @@ test('customer software requests appear in the same order timeline as file reque
   assert.match(customerSource, /visibleRows=Array\.isArray\(rows\)\?rows\.filter\(item=>item\.request_type!=='software_requirement'\):rows/);
 });
 
+test('customer software request query selects the delivery URL exactly once', () => {
+  const customer = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  const query = customer.match(/rest\(`forum_customer_requests\?select=([^`]+)/);
+  assert.ok(query, 'private request query should exist');
+  assert.equal((query[1].match(/(?:^|,)software_delivery_url(?=,|$)/g) || []).length, 1);
+});
+
 test('software requests expose an explicit pay and verified-download workflow', () => {
   const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
   const customer = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
