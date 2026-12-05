@@ -2577,6 +2577,17 @@ test('forum and airbag public pages include home-to-page breadcrumb structured d
 
 
 
+test('admin dashboard validates its access token and loads sections independently', () => {
+  const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
+  assert.match(admin, /const accessToken = await backend\.getAccessToken\(\);/);
+  assert.match(admin, /administrator session could not be refreshed/i);
+  assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
+  assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
+  assert.match(html, /auth\.js\?v=20261205-admin-data-guard/);
+  assert.match(html, /admin\.js\?v=20261205-independent-admin-load/);
+});
+
 test('admin dashboard separates software orders and identifies the requesting member', () => {
   const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
   assert.match(admin, /key:'softwareOrders',title:'Software Orders'/);
