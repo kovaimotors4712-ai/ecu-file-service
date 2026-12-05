@@ -3307,6 +3307,7 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
   const raw=Buffer.from(JSON.stringify({event:'payment_link.paid',payload:{payment_link:{entity:{id:'plink_SecondStage01'}},payment:{entity:{id:'pay_SecondStage01'}}}}));
   const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
   const ledger=new Map();
+  const ledgerPatchBodies=[];
   const order={id:orderId,customer_id:customerId,status:'Possible',payment_status:'PAID',second_stage_status:'pending',second_stage_amount:15000,second_stage_payment_link_id:'plink_SecondStage01'};
   let notifications=0;
   let alerts=0;
@@ -3327,7 +3328,7 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
         const id=url.searchParams.get('event_id')?.replace(/^eq\\./,'');const row=ledger.get(id);
         if(!row)return response(200,[]);
-        Object.assign(row,body);return response(200,[{...row}]);
+        ledgerPatchBodies.push({id,body});Object.assign(row,body);return response(200,[{...row}]);
       }
       if(url.pathname==='/rest/v1/orders'&&method==='GET')return response(200,[{...order}]);
       if(url.pathname==='/rest/v1/orders'&&method==='PATCH'){
@@ -3356,7 +3357,7 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
   assert.equal(order.status,'Processing');
   assert.equal(notifications,1);
   assert.equal(alerts,1);
-  assert.equal(ledger.get(eventId).status,'processed',JSON.stringify(ledger.get(eventId)));
+  assert.equal(ledger.get(eventId).status,'processed',JSON.stringify({row:ledger.get(eventId),patches:ledgerPatchBodies}));
   const duplicate={};await handleRazorpayWebhook(makeRequest(),duplicate,deps);
   assert.equal(duplicate.status,200,JSON.stringify(duplicate.body));
   assert.ok(duplicate.body.duplicate || duplicate.body.processing,JSON.stringify(duplicate.body));
