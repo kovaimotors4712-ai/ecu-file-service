@@ -187,13 +187,13 @@
       return;
     }
 
-    const statuses=['New','File Review','Processing','Possible','Not Possible','Completed','Cancelled','Payment Pending'];
+    const statuses=['File Review','Processing','Possible','Not Possible','Completed','Cancelled','Payment Pending','Revision Requested','Revision In Progress','Updated File Delivered'];
 
     function renderOrderCard(order){
       const services=(order.selected_services||[]).join(', ');
       const files=order.order_files||[];
       const originalFile=files.find(function(f){return f.kind==='original';});
-      const processedFile=files.find(function(f){return f.kind==='processed';});
+      const processedFile=files.filter(function(f){return f.kind==='processed';}).sort(function(a,b){return new Date(b.created_at||0)-new Date(a.created_at||0);})[0];
       const module=order.category==='ECU'?[order.ecu_manufacturer,order.ecu_model].filter(Boolean).join(' · ')||'Not specified':order.category==='AIRBAG'?(order.module_details||'Not specified'):'Historical dashboard order';
       const attachments=Array.isArray(order.order_attachments)?order.order_attachments:[];
       const photoRows=attachments.map(function(att){const label=att.kind==='module_photo'?'AIRBAG MODULE PHOTO':'PART-NUMBER PHOTO';return '<div class="admin-airbag-attachment"><div class="admin-file-info"><span>'+label+'</span><b>'+escape(att.original_name)+' ('+Math.max(1,Math.round((att.size_bytes||0)/1024))+' KB)</b></div><img class="admin-airbag-photo" data-photo-path="'+escape(att.object_path)+'" alt="'+escape(label)+'" loading="lazy"><div class="admin-file-actions"><button class="button button-ghost" type="button" data-admin-download="true" data-object-path="'+escape(att.object_path)+'" data-file-name="'+escape(att.original_name)+'">Download Photo</button></div></div>';}).join('');
@@ -202,6 +202,8 @@
 
       const compactTitle=[order.vehicle_year,order.vehicle_brand,order.vehicle_model].filter(Boolean).join(' ')||'Vehicle details unavailable';
       const shortId=String(order.id||'').slice(0,8).toUpperCase();
+      const revisionNotice=(Array.isArray(adminOrderNotifications)?adminOrderNotifications:[]).filter(function(item){return item.order_id===order.id&&/^(Revision Requested|Revision In Progress|Updated File Delivered):/.test(String(item.message||''));}).sort(function(a,b){return new Date(b.created_at||0)-new Date(a.created_at||0);})[0];
+      const displayStatus=revisionNotice?.message.match(/^(Revision Requested|Revision In Progress|Updated File Delivered):/)?.[1]||order.status;
       const originalLabel=originalFile?'Original file ready':'Original file missing';
       const resultLabel=processedFile?'Result ready':'Result pending';
       return '<details class="admin-order-detail">'+
@@ -245,7 +247,7 @@
           '<div class="admin-status-row">'+
             '<label for="status-select-'+escape(order.id)+'" style="font:800 9px var(--mono);color:#7f8a84;letter-spacing:0.1em">UPDATE STATUS:</label>'+
             '<select id="status-select-'+escape(order.id)+'" class="order-status-select" onchange="window.handleAdminStatusUpdate(\''+escape(order.id)+'\', this.value)">'+
-              statuses.map(function(st){return '<option value="'+st+'" '+(order.status===st?'selected':'')+'>'+st+'</option>';}).join('')+
+              (order.status==='New'?'<option value="New" selected disabled>New · initial status</option>':'')+statuses.map(function(st){return '<option value="'+st+'" '+(displayStatus===st?'selected':'')+'>'+st+'</option>';}).join('')+
             '</select>'+
             '<button class="button button-ghost" type="button" onclick="window.openAdminMessages(\''+escape(order.id)+'\')">Customer Support Messages</button>'+
             '<button class="button button-ghost admin-order-archive-action" type="button" data-order-id="'+escape(order.id)+'" data-archived="'+(order.admin_archived_at?'true':'false')+'">'+(order.admin_archived_at?'Restore order':'Archive order')+'</button>'+
