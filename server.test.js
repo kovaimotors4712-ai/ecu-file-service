@@ -1540,8 +1540,15 @@ test('static source contains category field isolation, provider routes, Resend, 
   const app = fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
   const index = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  const auth = fs.readFileSync(path.join(__dirname,'auth.js'),'utf8');
+  const styles = fs.readFileSync(path.join(__dirname,'styles.css'),'utf8');
   const serverSource = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   assert.match(app,/category === 'ECU'/);
+  assert.match(styles,/\.ecu-service-option\[hidden\]\s*\{\s*display:\s*none\s*!important/i);
+  assert.match(auth,/source\|resource\) already exists/i);
+  assert.match(auth,/MODIFIED \/ PROCESSED FILE/);
+  assert.match(auth,/statusStepMap/);
+  assert.match(auth,/Original file record unavailable/);
   assert.match(app,/control\.disabled = !ecu/);
   assert.match(app,/Year is required for Airbag Crash Clear/);
   assert.doesNotMatch(index,/value="DASHBOARD"/);
