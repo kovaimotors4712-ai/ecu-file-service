@@ -285,9 +285,10 @@
     if (notificationPanel) notificationPanel.hidden = !signedIn || isAdmin;
     if (signedIn && !isAdmin) {
       loadCustomerNotifications();
+      loadCustomerPrivateRequests();
       subscribeToOrders();
-      if (dialog?.open) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); }
-      // Keep account notifications and realtime active while the customer browses the site.
+      if (dialog?.open) { loadCustomerOrders(); loadPendingCheckouts(); }
+      // Keep member message and update counts available even when My Account is closed.
     } else {
       const badge = document.querySelector('#account-notification-badge');
       if (badge) { badge.textContent = ''; badge.hidden = true; }
@@ -332,7 +333,7 @@
     const loading=document.createElement('p');loading.className='muted';loading.textContent='Loading your private requests…';list.append(loading);
     try{
       const [rows,unreadOrderMessages]=await Promise.all([
-        rest(`forum_customer_requests?select=id,request_type,title,body,status,admin_reply,customer_auto_reply,software_product_id,software_status,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,created_at,updated_at,customer_hidden_at&customer_hidden_at=${showHiddenPrivateRequests?'not.is.null':'is.null'}&status=neq.closed&order=created_at.desc&limit=50`),
+        rest(`forum_customer_requests?select=id,request_type,title,body,status,admin_reply,customer_auto_reply,software_product_id,software_status,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,created_at,updated_at,customer_hidden_at&customer_hidden_at=${showHiddenPrivateRequests?'not.is.null':'is.null'}&status=neq.closed&order=updated_at.desc&limit=50`),
         rest(`order_messages?select=id,order_id,message,created_at&customer_id=eq.${encodeURIComponent(customerId)}&sender_type=eq.admin&is_read=eq.false&order=created_at.desc&limit=50`).catch(()=>[])
       ]);
       const replyReadMap=readPrivateReplyMap();
@@ -570,6 +571,7 @@
   const refreshMemberInboxOnReturn=()=>{if(dialog.open&&session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}};
   window.addEventListener('focus',refreshMemberInboxOnReturn);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMemberInboxOnReturn();});
+  window.setInterval(()=>{if(session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}},45000);
   const form = document.querySelector('#auth-form');
   const resetForm = document.querySelector('#auth-reset-form');
   const message = document.querySelector('.account-message');
