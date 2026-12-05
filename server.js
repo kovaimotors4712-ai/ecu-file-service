@@ -1404,7 +1404,7 @@ async function handleAdminManageMessage(request, response) {
     });
     if (!deleteRes.ok) { jsonResponse(response, 502, { error: 'Message could not be deleted.' }); return true; }
     const deletedRows = await deleteRes.json().catch(() => []);
-    if (!Array.isArray(deletedRows) || !deletedRows.length) { jsonResponse(response, 409, { error: 'Message was not deleted. Refresh and try again.' }); return true; }
+    if (!Array.isArray(deletedRows) || !deletedRows.length) { jsonResponse(response, 404, { error: 'Only an administrator message for this order can be deleted.' }); return true; }
     jsonResponse(response, 200, { deleted: true, messageId });
   } catch (error) {
     jsonResponse(response, error.statusCode || 400, { error: error.message || 'Message could not be changed.' });
