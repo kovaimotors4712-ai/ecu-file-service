@@ -17,6 +17,7 @@
   const sortSelect = document.querySelector('#order-sort-order');
 
   let orders = [];
+  let adminOrderNotifications = [];
   let showArchivedOrders = false;
   let showArchivedCustomerRequests = false;
   let attachmentPreviewUrls = [];
@@ -98,6 +99,13 @@
     try{
       orders=await backend.rest(`orders?select=id,customer_id,status,admin_archived_at,category,vehicle_brand,vehicle_type,vehicle_model,vehicle_year,ecu_manufacturer,ecu_model,reading_tool,module_details,selected_services,notes,contact_name,contact_phone,contact_email,payment_status,payment_provider,provider_order_id,provider_payment_id,verification_amount_paise,second_stage_amount,second_stage_status,second_stage_paid_at,second_stage_payment_link,created_at,updated_at,order_files!order_files_order_id_fkey(id,kind,original_name,object_path,size_bytes,created_at),order_attachments!order_attachments_order_id_fkey(id,kind,original_name,object_path,mime_type,size_bytes,created_at)&admin_archived_at=${showArchivedOrders?'not.is.null':'is.null'}&order=created_at.desc&limit=500`);
       if(!Array.isArray(orders))throw new Error('The orders response was not a list.');
+      try {
+        const revisionNotifications = await backend.rest('notifications?select=order_id,message,created_at&order=created_at.desc&limit=500');
+        adminOrderNotifications = Array.isArray(revisionNotifications) ? revisionNotifications : [];
+      } catch (notificationLoadError) {
+        adminOrderNotifications = [];
+        console.warn('Revision status history could not be loaded:', notificationLoadError.message);
+      }
       document.querySelector('#stat-total').textContent = orders.length;
       document.querySelector('#stat-payment-pending').textContent = orders.filter(function(o){return o.status==='Payment Pending'||o.payment_status==='PENDING';}).length;
       document.querySelector('#stat-processing').textContent = orders.filter(function(o){return ['File Review','Processing'].includes(o.status);}).length;
