@@ -3078,3 +3078,21 @@ test('administrator account retains its own customer dashboard and customer-side
   assert.match(auth, /if \(signedIn\) \{\s*loadCustomerNotifications\(\);\s*subscribeToOrders\(\);/);
   assert.doesNotMatch(auth, /ordersPanel\.hidden = !signedIn \|\| isAdmin/);
 });
+
+
+test('admin mutation APIs deny anonymous and ordinary member sessions', async () => {
+  const protectedMutations = [
+    { route:'/api/admin/users', method:'POST', body:{email:'member@example.com'} },
+    { route:'/api/admin/users', method:'PATCH', body:{id:customerId,action:'ban'} },
+    { route:'/api/admin/users', method:'DELETE', body:{id:customerId} },
+    { route:'/api/admin/moderation', method:'POST', body:{type:'forum_topics',action:'hide',id:customerId} }
+  ];
+
+  for (const request of protectedMutations) {
+    const anonymous = await call(request.route, { method:request.method, body:request.body });
+    assert.equal(anonymous.response.status, 403, `anonymous ${request.method} request was not denied for ${request.route}`);
+
+    const member = await call(request.route, { method:request.method, body:request.body, token:tokens.customer });
+    assert.equal(member.response.status, 403, `ordinary member ${request.method} request was not denied for ${request.route}`);
+  }
+});
