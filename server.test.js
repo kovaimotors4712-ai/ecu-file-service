@@ -371,6 +371,8 @@ const upstream = async (urlValue, options = {}) => {
         if (body.status !== undefined) row.status = body.status;
         if (body.second_stage_amount !== undefined) row.second_stage_amount = body.second_stage_amount;
         if (body.second_stage_payment_link !== undefined) row.second_stage_payment_link = body.second_stage_payment_link;
+        if (body.second_stage_payment_link_id !== undefined) row.second_stage_payment_link_id = body.second_stage_payment_link_id;
+        if (body.second_stage_razorpay_payment_id !== undefined) row.second_stage_razorpay_payment_id = body.second_stage_razorpay_payment_id;
         if (body.second_stage_status !== undefined) row.second_stage_status = body.second_stage_status;
         if (body.second_stage_razorpay_order_id !== undefined) row.second_stage_razorpay_order_id = body.second_stage_razorpay_order_id;
         if (body.second_stage_razorpay_payment_id !== undefined) row.second_stage_razorpay_payment_id = body.second_stage_razorpay_payment_id;
