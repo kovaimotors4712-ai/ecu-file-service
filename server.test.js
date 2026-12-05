@@ -3182,7 +3182,7 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
       const url=new URL('https://mock.local/'+route);
       const method=options.method||'GET';
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
-        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
         return response(200,row?[{...row}]:[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
@@ -3192,12 +3192,12 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
         return response(201,[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
-        const id=url.searchParams.get('event_id')?.replace(/^eq\\./,'');
+        const id=url.searchParams.get('event_id')?.replace(/^eq\./,'');
         const row=ledger.get(id);
         if(!row)return response(200,[]);
-        const expectedStatus=url.searchParams.get('status')?.replace(/^eq\\./,'');
+        const expectedStatus=url.searchParams.get('status')?.replace(/^eq\./,'');
         if(expectedStatus&&row.status!==expectedStatus)return response(200,[]);
-        const expectedStarted=url.searchParams.get('processing_started_at')?.replace(/^eq\\./,'');
+        const expectedStarted=url.searchParams.get('processing_started_at')?.replace(/^eq\./,'');
         if(expectedStarted&&row.processing_started_at!==expectedStarted)return response(200,[]);
         Object.assign(row,JSON.parse(options.body));
         return response(200,[{...row}]);
@@ -3262,16 +3262,16 @@ test('Razorpay webhook failed event can be retried after the provider confirms t
     supabaseRequest:async(_token,route,options={})=>{
       const url=new URL('https://mock.local/'+route),method=options.method||'GET';
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
-        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
         return response(200,row?[{...row}]:[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
         const row=JSON.parse(options.body);ledger.set(row.event_id,{...row});return response(201,[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
-        const id=url.searchParams.get('event_id')?.replace(/^eq\\./,'');const row=ledger.get(id);
+        const id=url.searchParams.get('event_id')?.replace(/^eq\./,'');const row=ledger.get(id);
         if(!row)return response(200,[]);
-        const status=url.searchParams.get('status')?.replace(/^eq\\./,'');
+        const status=url.searchParams.get('status')?.replace(/^eq\./,'');
         if(status&&row.status!==status)return response(200,[]);
         Object.assign(row,JSON.parse(options.body));return response(200,[{...row}]);
       }
