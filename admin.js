@@ -967,7 +967,7 @@
     status.classList.remove('admin-error');status.textContent='Loading customer requirements…';
     try{
       const archiveFilter=showArchivedCustomerRequests?'not.is.null':'is.null';
-      const rows=await backend.rest(`forum_customer_requests?select=id,user_id,request_type,title,body,status,admin_reply,software_product_id,software_payment_link_id,software_status,quoted_price_paise,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,created_at,updated_at,admin_archived_at&admin_archived_at=${archiveFilter}&order=created_at.desc&limit=200`);
+      const rows=await backend.rest(`forum_customer_requests?select=id,user_id,request_type,title,body,status,admin_reply,software_product_id,software_payment_link_id,software_status,quoted_price_paise,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,software_payment_verified_at,created_at,updated_at,admin_archived_at&admin_archived_at=${archiveFilter}&order=created_at.desc&limit=200`);
       adminRequestRows=Array.isArray(rows)?rows:[];list.replaceChildren();softwareList.replaceChildren();
       const generalRows=adminRequestRows.filter(row=>row.request_type!=='software_requirement'&&!row.software_product_id&&row.software_status==null);
       const softwareRows=adminRequestRows.filter(row=>!generalRows.includes(row));
