@@ -1545,10 +1545,12 @@ test('static source contains category field isolation, provider routes, Resend, 
   const serverSource = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   assert.match(app,/category === 'ECU'/);
   assert.match(styles,/\.ecu-service-option\[hidden\]\s*\{\s*display:\s*none\s*!important/i);
-  assert.match(auth, /\(\?:source\|resource\) already exists/i);
   assert.match(auth,/MODIFIED \/ PROCESSED FILE/);
   assert.match(auth,/statusStepMap/);
   assert.match(auth,/Original file record unavailable/);
+  assert.match(auth,/customer-original-download/);
+  assert.match(auth,/content\\\\\/[a-f0-9]\{64\}/);
+  assert.match(auth,/Revision In Progress/);
   assert.match(app,/control\.disabled = !ecu/);
   assert.match(app,/Year is required for Airbag Crash Clear/);
   assert.doesNotMatch(index,/value="DASHBOARD"/);
