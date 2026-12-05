@@ -2621,6 +2621,16 @@ test('malformed request targets return 400 instead of restarting the server', ()
   assert.match(server, /let requestUrl;\s*try\s*\{\s*requestUrl = new URL\(request\.url, 'http:\/\/localhost'\);\s*\} catch \{\s*response\.writeHead\(400, \{ 'Cache-Control': 'no-store' \}\)\.end\('Bad request'\);\s*return;/);
 });
 
+test('admin order rendering loads revision notifications before displaying revision status', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
+  assert.match(source, /let adminOrderNotifications = \[\]/);
+  assert.match(source, /backend\.rest\('notifications\?select=order_id,message,created_at&order=created_at\.desc&limit=500'\)/);
+  assert.match(source, /adminOrderNotifications = Array\.isArray\(revisionNotifications\) \? revisionNotifications : \[\]/);
+  assert.match(source, /Array\.isArray\(adminOrderNotifications\)/);
+  assert.match(html, /admin\.js\?v=20261205-revision-notification-loader/);
+});
+
 test('admin dashboard validates its access token and loads sections independently', () => {
   const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
