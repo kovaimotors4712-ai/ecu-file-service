@@ -1791,32 +1791,26 @@ test('comprehensive security regression tests for notifications and order messag
   assert.equal(customerUpdateMsg.response.status, 404);
 });
 
-test('second-stage payment complete flow: admin creates payment link, customer marks paid via admin', async () => {
+test('second-stage payment cannot be marked paid manually; Razorpay webhook is the source of truth', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
-
-  // 1. Admin sets status to 'Possible'
   await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Possible' } });
-
-  // 2. Admin creates second-stage payment link by entering amount in rupees (e.g. ₹150.00 -> 15000 paise via Razorpay Payment Links API)
   const setAmount = await call('/api/admin/orders/second-stage/create-payment-link', { method: 'POST', token: tokens.admin, body: { orderId, amountRupees: 150 } });
   assert.equal(setAmount.response.status, 200);
   assert.equal(setAmount.payload.order.second_stage_amount, 15000);
   assert.equal(setAmount.payload.order.second_stage_payment_link, 'https://rzp.io/i/test123');
 
-  // 3. Admin marks second-stage payment paid (manual verification)
   const markPaid = await call('/api/admin/orders/second-stage/mark-paid', { method: 'POST', token: tokens.admin, body: { orderId } });
-  assert.equal(markPaid.response.status, 200);
-  assert.equal(markPaid.payload.order.second_stage_status, 'paid');
-  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&/second-stage payment has been confirmed/i.test(item.message)));
-
-  // 4. Check database order: second stage paid, original ₹99 payment fields untouched
+  assert.equal(markPaid.response.status, 410);
   const orderRecord = state.orders.get(orderId);
-  assert.equal(orderRecord.second_stage_status, 'paid');
-  assert.ok(orderRecord.second_stage_paid_at);
-
-  // Original ₹99 payment fields check
+  assert.equal(orderRecord.second_stage_status, 'pending');
+  assert.equal(orderRecord.second_stage_paid_at, null);
   assert.equal(orderRecord.payment_status, 'PAID');
+
+  const serverSource = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(serverSource, /notes\.type !== 'second_stage'/);
+  assert.match(serverSource, /String\(link\?\.short_url \|\| ''\) !== String\(order\.second_stage_payment_link\)/);
+  assert.match(serverSource, /Number\(link\?\.amount_paid\) !== expectedAmount/);
 });
 
 test('second-stage backend calls Razorpay Payment Links API and persists returned short_url', async () => {
