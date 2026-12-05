@@ -1054,47 +1054,7 @@ async function handleAdminMarkSecondStageUnpaid(request, response) {
 
 async function handleAdminMarkSecondStagePaid(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
-  try {
-    const admin = await requireAdmin(request);
-    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
-    const body = await readJson(request);
-    const orderId = String(body?.orderId || '');
-    if (!/^[0-9a-f-]{36}$/i.test(orderId)) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
-
-    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,second_stage_status,second_stage_payment_link,second_stage_amount`, { timeoutMs: 15000 });
-    if (!orderRes.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
-    const rows = await orderRes.json();
-    const order = rows?.[0];
-    if (!order) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
-    if (!order.second_stage_payment_link) {
-      jsonResponse(response, 400, { error: 'Cannot mark second-stage paid without a payment link.' });
-      return true;
-    }
-
-    const patchBody = {
-      second_stage_status: 'paid',
-      second_stage_paid_at: new Date().toISOString()
-    };
-
-    const updated = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`, {
-      method: 'PATCH',
-      prefer: 'return=representation',
-      body: patchBody,
-      timeoutMs: 15000
-    });
-    if (!updated.ok) {
-      const err = await updated.json().catch(() => null);
-      jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'Second-stage payment could not be marked paid.' });
-      return true;
-    }
-    const updatedRows = await updated.json();
-    if (order.second_stage_status !== 'paid') {
-      await createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been confirmed. Our team will continue processing your order.');
-    }
-    jsonResponse(response, 200, { order: updatedRows?.[0] || null });
-  } catch (error) {
-    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Failed to mark second-stage payment paid.' });
-  }
+  jsonResponse(response, 410, { error: 'Manual payment marking is disabled. Second-stage payment status is updated only after Razorpay confirms the full payment through the signed webhook.' });
   return true;
 }
 
