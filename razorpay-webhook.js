@@ -190,29 +190,23 @@ async function handlePaymentLinkPaid(deps, event) {
     return;
   }
   if (notes.type === 'software_purchase') {
-    const found = await rows(deps, 'forum_customer_requests',
-      'select=id,user_id,request_type,software_status,quoted_price_paise,software_payment_link_id&id=eq.' + encodeURIComponent(String(notes.request_id || '')) + '&limit=1');
-    const row = found[0];
-    if (!row || row.request_type !== 'software_requirement' || row.software_payment_link_id !== linkId ||
-        Number(row.quoted_price_paise) !== Number(link.amount)) throw new Error('Payment Link does not match the saved software request.');
-    const currentStatus = String(row.software_status || '').toLowerCase();
-    if (!['awaiting_payment', 'paid', 'delivered'].includes(currentStatus)) throw new Error('Software request is not awaiting payment.');
-    if (currentStatus === 'paid' || currentStatus === 'delivered') {
-      if (!row.software_payment_verified_at || !row.software_razorpay_payment_id) {
-        await patch(deps, 'forum_customer_requests', 'id=eq.' + encodeURIComponent(row.id) + '&software_payment_link_id=eq.' + encodeURIComponent(linkId), {
-          software_payment_verified_at: row.software_payment_verified_at || new Date().toISOString(),
-          software_razorpay_payment_id: row.software_razorpay_payment_id || paymentId,
-          updated_at: new Date().toISOString()
-        });
-      }
-      return;
-    }
-    const saved = await patch(deps, 'forum_customer_requests', 'id=eq.' + encodeURIComponent(row.id) + '&software_status=eq.awaiting_payment&software_payment_link_id=eq.' + encodeURIComponent(linkId), {
-      software_status: 'paid', status: 'in_review', software_payment_verified_at: new Date().toISOString(),
-      software_razorpay_payment_id: paymentId, admin_reply: 'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.',
-      updated_at: new Date().toISOString()
+    const requestId = String(notes.request_id || '');
+    if (!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error('Software request reference is invalid.');
+    const finalized = await deps.supabaseRequest(deps.serviceToken(), 'rest/v1/rpc/efsi_finalize_software_payment_webhook', {
+      method: 'POST',
+      body: {
+        p_request_id: requestId,
+        p_payment_link_id: linkId,
+        p_payment_id: paymentId,
+        p_amount_paise: link.amount
+      },
+      timeoutMs: 15000
     });
-    if (Array.isArray(saved) && saved.length && deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Software payment verified by Razorpay for request ' + row.id + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
+    if (!finalized.ok) throw new Error('Verified software payment could not be finalized. Razorpay will retry this webhook.');
+    const changed = await finalized.json();
+    if (changed === true && deps.sendTelegramAdminMessage) {
+      await deps.sendTelegramAdminMessage('Software payment verified by Razorpay for request ' + requestId + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
+    }
     return;
   }
 }
