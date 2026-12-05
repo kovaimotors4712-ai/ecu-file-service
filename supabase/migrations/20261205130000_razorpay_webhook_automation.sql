@@ -112,7 +112,8 @@ begin
   end if;
 
   if v_intent.status not in ('FILE_STAGED','PAYMENT_PENDING')
-     or v_intent.expires_at <= now()
+     or coalesce(p_paid_at, now()) > v_intent.expires_at
+     or coalesce(p_paid_at, now()) > now() + interval '5 minutes'
      or v_intent.payment_status <> 'PENDING' then
     raise exception 'Checkout intent is not payable' using errcode='40900';
   end if;
@@ -313,6 +314,7 @@ set search_path = ''
 as $function$
 declare
   v_order public.orders%rowtype;
+  v_rows integer;
 begin
   if coalesce(current_setting('role', true), '') <> 'service_role' then
     raise exception 'Service role required' using errcode='42501';
@@ -369,9 +371,10 @@ begin
   update public.orders
   set status = 'Processing'
   where id = p_order_id and status = 'Possible';
+  get diagnostics v_rows = row_count;
   perform pg_catalog.set_config('efsi.razorpay_second_stage_verified', 'false', true);
 
-  if not found then
+  if v_rows <> 1 then
     raise exception 'Verified payment could not move the order to Processing' using errcode='23514';
   end if;
   return true;
