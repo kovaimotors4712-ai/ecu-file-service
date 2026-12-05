@@ -1656,6 +1656,48 @@ async function handleAdminVerifySoftwarePayment(request, response) {
   return true;
 }
 
+async function handleRazorpayWebhook(request, response) {
+  if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  try {
+    const secret = String(process.env.RAZORPAY_WEBHOOK_SECRET || '');
+    if (secret.length < 16) { jsonResponse(response, 503, { error: 'Razorpay webhook is not configured.' }); return true; }
+    if (!supabaseServiceRoleKey) { jsonResponse(response, 503, { error: 'Payment reconciliation is not configured.' }); return true; }
+    const raw = await readBinary(request, 1024 * 1024);
+    const signature = String(request.headers['x-razorpay-signature'] || '');
+    const expected = crypto.createHmac('sha256', secret).update(raw).digest('hex');
+    const suppliedBytes = Buffer.from(signature, 'hex');
+    const expectedBytes = Buffer.from(expected, 'hex');
+    if (!/^[a-f0-9]{64}$/i.test(signature) || suppliedBytes.length !== expectedBytes.length || !crypto.timingSafeEqual(suppliedBytes, expectedBytes)) {
+      jsonResponse(response, 401, { error: 'Invalid webhook signature.' }); return true;
+    }
+    let event;
+    try { event = JSON.parse(raw.toString('utf8')); } catch { jsonResponse(response, 400, { error: 'Invalid webhook payload.' }); return true; }
+    if (event?.event !== 'payment_link.paid') { jsonResponse(response, 200, { received: true, ignored: true }); return true; }
+    const link = event?.payload?.payment_link?.entity;
+    const linkId = String(link?.id || '');
+    if (!/^plink_[A-Za-z0-9]+$/.test(linkId)) { jsonResponse(response, 400, { error: 'Payment-link reference is invalid.' }); return true; }
+    const loaded = await supabaseRequest(serviceToken(), 'rest/v1/forum_customer_requests?software_payment_link_id=eq.'+encodeURIComponent(linkId)+'&select=id,request_type,software_status,quoted_price_paise,software_payment_link_id&limit=1', { timeoutMs: 12000 });
+    if (!loaded.ok) { jsonResponse(response, 502, { error: 'Software payment record could not be loaded.' }); return true; }
+    const row = (await loaded.json())?.[0];
+    if (!row || row.request_type !== 'software_requirement') { jsonResponse(response, 200, { received: true, matched: false }); return true; }
+    if (['paid','delivered'].includes(String(row.software_status || '').toLowerCase())) { jsonResponse(response, 200, { received: true, alreadyVerified: true }); return true; }
+    const expectedAmount = Number(row.quoted_price_paise);
+    if (String(link?.status || '').toLowerCase() !== 'paid' || Number(link?.amount) !== expectedAmount || Number(link?.amount_paid) !== expectedAmount || !(expectedAmount > 0)) {
+      jsonResponse(response, 409, { error: 'Razorpay payment does not match the full quoted amount.' }); return true;
+    }
+    const saved = await supabaseRequest(serviceToken(), 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(row.id), {
+      method: 'PATCH', prefer: 'return=representation',
+      body: { software_status: 'paid', status: 'in_review', admin_reply: 'Payment received and verified automatically by Razorpay. We will prepare your software and add the secure download here.', updated_at: new Date().toISOString() },
+      timeoutMs: 12000
+    });
+    if (!saved.ok) { jsonResponse(response, 502, { error: 'Razorpay confirmed payment, but the software order could not be updated.' }); return true; }
+    jsonResponse(response, 200, { received: true, verified: true, requestId: row.id });
+  } catch (error) {
+    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Razorpay webhook processing failed.' });
+  }
+  return true;
+}
+
 async function handleCustomerSoftwareRequestNotification(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
   try {
@@ -2678,7 +2720,8 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/advertising/inquiries') return handleAdvertisingInquiry(request, response);
   if (url.pathname === '/api/site-settings') return handlePublicSiteSettings(request, response);
   if (url.pathname === '/api/admin/site-settings') return handleAdminSiteSettings(request, response);
-  if (url.pathname === '/api/admin/software-requests/upload-file') return handleAdminUploadSoftwareDelivery(request, response);
+  if (url.pathname === '/api/webhooks/razorpay') return handleRazorpayWebhook(request, response);
+   if (url.pathname === '/api/admin/software-requests/upload-file') return handleAdminUploadSoftwareDelivery(request, response);
    if (url.pathname === '/api/admin/software-requests/payment-link') return handleAdminCreateSoftwarePaymentLink(request, response);
   if (url.pathname === '/api/admin/software-requests/verify-payment') return handleAdminVerifySoftwarePayment(request, response);
   if (url.pathname === '/api/customer/software-request-notification') return handleCustomerSoftwareRequestNotification(request, response);
