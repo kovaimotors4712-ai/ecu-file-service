@@ -3538,3 +3538,19 @@ test('Razorpay Payment Link creation is serialized and unsaved links are not rep
   assert.match(source, /savedRows\.length!==1/);
   assert.match(source, /cancelUnattachedRazorpayPaymentLink/);
 });
+
+
+test('Airbag checkout accepts only the exact existing-object conflict before server-side file integrity verification', () => {
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(auth, /allowExisting && response\.status === 400/);
+  assert.match(auth, /result\?\.code === 'KeyAlreadyExists'/);
+  assert.match(auth, /result\?\.error === 'Duplicate'/);
+  assert.match(auth, /result\?\.message === 'The resource already exists'/);
+  assert.match(app, /backend\.upload\(`private-ecu-files\/\$\{encoded\}`,file,\{allowExisting:true\}\)/);
+  assert.match(app, /backend\.upload\(`private-ecu-files\/\$\{meta\.storagePath\}`, input\.files\[0\], \{allowExisting:true\}\)/);
+  assert.match(server, /verifyStoredObject\(customer, intent\)/);
+  assert.match(server, /verifyStagedAirbagPhoto\(intent, photo, label\)/);
+  assert.match(server, /safeEqualHex\(digest, String\(photo\.sha256\)\)/);
+});
