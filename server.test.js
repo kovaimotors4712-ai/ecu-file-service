@@ -3544,8 +3544,11 @@ test('Airbag checkout accepts only the exact existing-object conflict before ser
   const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(auth, /allowExisting && response\.status === 400/);
+  assert.match(auth, /allowExisting && \(/);
+  assert.match(auth, /response\.status === 409/);
+  assert.match(auth, /response\.status === 400/);
   assert.match(auth, /result\?\.code === 'KeyAlreadyExists'/);
+  assert.match(server, /rows\[0\]\.request_sha256!==expectedHash/);
   assert.match(auth, /result\?\.error === 'Duplicate'/);
   assert.match(auth, /result\?\.message === 'The resource already exists'/);
   assert.match(app, /backend\.upload\(`private-ecu-files\/\$\{encoded\}`,file,\{allowExisting:true\}\)/);
