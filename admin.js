@@ -363,7 +363,9 @@
       const objectPath = userId+'/'+id+'/processed/'+crypto.randomUUID()+'_'+safeName;
       await backend.upload('private-ecu-files/'+objectPath, file);
       storageUploadComplete = true;
-      const inserted = await backend.rest('order_files', {
+      // PostgREST returns 201 with an empty body by default for INSERT.
+      // backend.rest throws on non-2xx responses, so a null parsed body is still success.
+      await backend.rest('order_files', {
         method: 'POST',
         body: {
           order_id: id,
@@ -377,7 +379,6 @@
           uploaded_by: session.user.id
         }
       });
-      if (!inserted) throw new Error('The file reached private storage, but its order record could not be saved.');
       try {
         const notificationToken = await backend.getAccessToken();
         const notificationResponse = await fetch('/api/admin/orders/processed-file-notification', {
