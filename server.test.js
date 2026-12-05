@@ -3299,3 +3299,63 @@ test('Razorpay webhook failed event can be retried after the provider confirms t
   assert.equal(ledger.get(eventId).status,'processed');
   assert.equal(software.software_status,'paid');
 });
+
+
+test('Razorpay second-stage Payment Link moves the order to Processing only after full verified payment', async () => {
+  const orderId='623e4567-e89b-42d3-a456-426614174000';
+  const eventId='evt_second_stage_paid_001';
+  const raw=Buffer.from(JSON.stringify({event:'payment_link.paid',payload:{payment_link:{entity:{id:'plink_SecondStage01'}},payment:{entity:{id:'pay_SecondStage01'}}}}));
+  const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  const ledger=new Map();
+  const order={id:orderId,customer_id:customerId,status:'Possible',payment_status:'PAID',second_stage_status:'pending',second_stage_amount:15000,second_stage_payment_link_id:'plink_SecondStage01'};
+  let notifications=0;
+  let alerts=0;
+  const deps={
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,serviceRoleAvailable:true,razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async(_token,route,options={})=>{
+      const url=new URL('https://mock.local/'+route),method=options.method||'GET';
+      const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        return response(200,row?[{...row}]:[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
+        if(ledger.has(body.event_id))return response(409,{message:'duplicate'});
+        ledger.set(body.event_id,{...body});return response(201,[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
+        const id=url.searchParams.get('event_id')?.replace(/^eq\\./,'');const row=ledger.get(id);
+        if(!row)return response(200,[]);
+        Object.assign(row,body);return response(200,[{...row}]);
+      }
+      if(url.pathname==='/rest/v1/orders'&&method==='GET')return response(200,[{...order}]);
+      if(url.pathname==='/rest/v1/orders'&&method==='PATCH'){
+        if(url.searchParams.get('status')==='eq.Possible'&&order.status!=='Possible')return response(200,[]);
+        if(url.searchParams.get('second_stage_status')==='eq.pending'&&order.second_stage_status!=='pending')return response(200,[]);
+        if(url.searchParams.get('second_stage_payment_link_id')!=='eq.plink_SecondStage01')return response(200,[]);
+        Object.assign(order,body);return response(200,[{...order}]);
+      }
+      throw new Error('Unexpected test Supabase route: '+route);
+    },
+    razorpayApi:async(path)=>{
+      if(path==='payment_links/plink_SecondStage01')return {id:'plink_SecondStage01',status:'paid',amount:15000,amount_paid:15000,currency:'INR',notes:{type:'second_stage',order_id:orderId}};
+      if(path==='payments/pay_SecondStage01')return {id:'pay_SecondStage01',status:'captured',payment_link_id:'plink_SecondStage01',amount:15000,currency:'INR'};
+      throw new Error('Unexpected Razorpay path: '+path);
+    },
+    paymentProof:()=>'',createCustomerOrderNotification:async()=>{notifications++;return true;},
+    sendTelegramAdminMessage:async()=>{alerts++;return true;},triggerNotificationWorker:()=>{},
+    jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  };
+  const makeRequest=()=>({method:'POST',headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},async *[Symbol.asyncIterator](){yield raw;}});
+  const first={};await handleRazorpayWebhook(makeRequest(),first,deps);
+  assert.equal(first.status,200,JSON.stringify(first.body));
+  assert.equal(order.second_stage_status,'paid');
+  assert.equal(order.second_stage_razorpay_payment_id,'pay_SecondStage01');
+  assert.equal(order.status,'Processing');
+  assert.equal(notifications,1);
+  assert.equal(alerts,1);
+  const duplicate={};await handleRazorpayWebhook(makeRequest(),duplicate,deps);
+  assert.equal(duplicate.body.duplicate,true);
+  assert.equal(notifications,1);
+});
