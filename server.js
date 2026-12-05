@@ -856,12 +856,17 @@ async function handleAdminStatus(request, response) {
     const statuses = ['New', 'File Review', 'Processing', 'Possible', 'Not Possible', 'Completed', 'Cancelled', 'Payment Pending', ...revisionStatuses];
     if (!statuses.includes(body?.status)) { jsonResponse(response, 400, { error: 'Invalid order status.' }); return true; }
     const orderId = String(body.orderId);
-    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,updated_at,second_stage_status,second_stage_payment_link,second_stage_payment_link_id`, { timeoutMs: 15000 });
+    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,updated_at,second_stage_amount,second_stage_status,second_stage_payment_link,second_stage_payment_link_id`, { timeoutMs: 15000 });
     if (!responseDb.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await responseDb.json();
     const current = rows?.[0];
     if (!current) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
 
+    if (current.status === 'Possible' && ['Processing', 'Completed'].includes(body.status) &&
+        current.second_stage_amount != null && current.second_stage_status !== 'paid') {
+      jsonResponse(response, 409, { error: 'The second-stage Razorpay payment must be verified before moving this order into Processing or Completed.' });
+      return true;
+    }
     if (current.status === 'Possible' && body.status !== 'Possible' &&
         current.second_stage_status !== 'paid' &&
         (current.second_stage_payment_link_id || current.second_stage_payment_link)) {
