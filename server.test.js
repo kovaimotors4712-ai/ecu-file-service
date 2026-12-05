@@ -9187,10 +9187,6 @@ test('Razorpay payment.captured webhook finalizes Advertising quote payment thro
   assert.equal(finalizeCalls,1);
   assert.equal(adminAlerts,1);
 });
-"));
-  assert.match(migration, /get diagnostics v_rows = row_count/);
-  assert.equal((migration.match(/\bcommit;/gi) || []).length, 1);
-});
 
 test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
   const result = await call('/api/webhooks/razorpay', {
