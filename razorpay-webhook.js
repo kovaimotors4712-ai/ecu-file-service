@@ -187,6 +187,45 @@ async function handlePaymentLinkPaid(deps, event) {
   }
 }
 
+async function claimWebhookEvent(deps, eventId, eventType) {
+  const query = 'select=event_id,status,attempts,processing_started_at&event_id=eq.' + encodeURIComponent(eventId) + '&limit=1';
+  const existing = (await rows(deps, 'razorpay_webhook_events', query))[0];
+  const now = new Date();
+  if (!existing) {
+    const inserted = await deps.supabaseRequest(deps.serviceToken(), 'rest/v1/razorpay_webhook_events', {
+      method: 'POST',
+      body: { event_id: eventId, event_type: eventType, status: 'processing', attempts: 1, processing_started_at: now.toISOString() },
+      prefer: 'return=minimal',
+      timeoutMs: 12000
+    });
+    if (inserted.ok) return { claimed: true };
+    if (inserted.status !== 409) throw new Error('Webhook event could not be recorded.');
+    const raced = (await rows(deps, 'razorpay_webhook_events', query))[0];
+    if (!raced) throw new Error('Webhook event claim could not be confirmed.');
+    return claimExistingWebhookEvent(deps, raced, eventId);
+  }
+  return claimExistingWebhookEvent(deps, existing, eventId);
+}
+
+async function claimExistingWebhookEvent(deps, existing, eventId) {
+  if (existing.status === 'processed') return { duplicate: true };
+  const startedAt = Date.parse(existing.processing_started_at || '');
+  const stale = existing.status === 'processing' && Number.isFinite(startedAt) && Date.now() - startedAt > 5 * 60 * 1000;
+  if (existing.status === 'processing' && !stale) return { inProgress: true };
+  if (!['failed', 'processing'].includes(existing.status)) return { inProgress: true };
+  const filter = 'event_id=eq.' + encodeURIComponent(eventId) +
+    '&status=eq.' + encodeURIComponent(existing.status) +
+    (existing.status === 'processing' ? '&processing_started_at=eq.' + encodeURIComponent(existing.processing_started_at || '') : '');
+  const updated = await patch(deps, 'razorpay_webhook_events', filter, {
+    status: 'processing',
+    attempts: Math.min(100, Number(existing.attempts || 0) + 1),
+    processing_started_at: new Date().toISOString(),
+    last_error: null
+  });
+  if (Array.isArray(updated) && updated.length) return { claimed: true };
+  return { inProgress: true };
+}
+
 async function handleRazorpayWebhook(request, response, deps) {
   if (request.method !== 'POST') {
     deps.jsonResponse(response, 405, { error: 'Method Not Allowed' });
@@ -197,6 +236,7 @@ async function handleRazorpayWebhook(request, response, deps) {
     return true;
   }
   let raw;
+  let claimedEventId = '';
   try {
     raw = await readRawBody(request);
     const signature = request.headers['x-razorpay-signature'];
@@ -211,37 +251,29 @@ async function handleRazorpayWebhook(request, response, deps) {
       deps.jsonResponse(response, 200, { received: true, ignored: true });
       return true;
     }
-    const existing = await rows(deps, 'razorpay_webhook_events',
-      'select=event_id,status,attempts&event_id=eq.' + encodeURIComponent(eventId) + '&limit=1');
-    if (existing[0]?.status === 'processed') {
+    const claim = await claimWebhookEvent(deps, eventId, eventType);
+    if (claim.duplicate) {
       deps.jsonResponse(response, 200, { received: true, duplicate: true });
       return true;
     }
-    if (!existing.length) {
-      const inserted = await deps.supabaseRequest(deps.serviceToken(), 'rest/v1/razorpay_webhook_events', {
-        method: 'POST', body: { event_id: eventId, event_type: eventType, status: 'processing', attempts: 1 },
-        prefer: 'return=minimal', timeoutMs: 12000
-      });
-      if (!inserted.ok && inserted.status !== 409) throw new Error('Webhook event could not be recorded.');
-    } else {
-      await patch(deps, 'razorpay_webhook_events', 'event_id=eq.' + encodeURIComponent(eventId), {
-        status: 'processing', attempts: Number(existing[0].attempts || 0) + 1, last_error: null
-      });
+    if (claim.inProgress) {
+      deps.jsonResponse(response, 200, { received: true, processing: true });
+      return true;
     }
-    try {
-      if (eventType === 'payment.captured') await handleCapturedEvent(deps, event);
-      else await handlePaymentLinkPaid(deps, event);
-      await patch(deps, 'razorpay_webhook_events', 'event_id=eq.' + encodeURIComponent(eventId), {
-        status: 'processed', processed_at: new Date().toISOString(), last_error: null
-      });
-      deps.jsonResponse(response, 200, { received: true, processed: true });
-    } catch (error) {
-      await patch(deps, 'razorpay_webhook_events', 'event_id=eq.' + encodeURIComponent(eventId), {
-        status: 'failed', last_error: String(error.message || 'Webhook processing failed.').slice(0, 400)
-      }).catch(() => {});
-      throw error;
-    }
+    claimedEventId = eventId;
+    if (eventType === 'payment.captured') await handleCapturedEvent(deps, event);
+    else await handlePaymentLinkPaid(deps, event);
+    await patch(deps, 'razorpay_webhook_events', 'event_id=eq.' + encodeURIComponent(eventId), {
+      status: 'processed', processed_at: new Date().toISOString(), processing_started_at: null, last_error: null
+    });
+    deps.jsonResponse(response, 200, { received: true, processed: true });
   } catch (error) {
+    if (claimedEventId) {
+      await patch(deps, 'razorpay_webhook_events', 'event_id=eq.' + encodeURIComponent(claimedEventId), {
+        status: 'failed', processing_started_at: null,
+        last_error: String(error.message || 'Webhook processing failed.').slice(0, 400)
+      }).catch(() => {});
+    }
     deps.jsonResponse(response, error.statusCode || 500, { error: error.message || 'Razorpay webhook processing failed.' });
   }
   return true;
