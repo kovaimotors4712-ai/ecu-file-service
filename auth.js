@@ -297,6 +297,32 @@
   }
 
 
+  function updateAccountNotificationBadge() {
+    const count=unreadMessageTotal+unreadUpdateTotal;
+    const badge=document.querySelector('#account-notification-badge');
+    if(!badge)return;
+    badge.textContent=count>99?'99+':(count>0?String(count):'');
+    badge.hidden=count===0;
+    badge.setAttribute('aria-label',count+' unread item'+(count===1?'':'s'));
+  }
+  function setCustomerDashboardBadge(tabId, count) {
+    const button=document.querySelector('[data-dashboard-tab="'+tabId+'"]');
+    const badge=button?.querySelector('.customer-dashboard-tab-count');
+    if(!badge)return;
+    const value=Math.max(0,Number(count)||0);
+    badge.textContent=value>99?'99+':String(value);
+    badge.hidden=value===0;
+    button.setAttribute('aria-label',(button.querySelector('.customer-dashboard-tab-title')?.textContent||tabId)+(value?' · '+value+' unread':''));
+  }
+  function readPrivateReplyMap() {
+    try { return JSON.parse(localStorage.getItem('efsi-private-reply-read-v1')||'{}')||{}; }
+    catch { return {}; }
+  }
+  function savePrivateReplyMap(value) {
+    try { localStorage.setItem('efsi-private-reply-read-v1',JSON.stringify(value)); } catch {}
+  }
+
+
   async function loadCustomerPrivateRequests() {
     const panel=document.querySelector('#customer-private-requests');
     const list=document.querySelector('#customer-private-request-list');
