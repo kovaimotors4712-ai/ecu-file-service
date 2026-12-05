@@ -1231,6 +1231,27 @@ test('admin can explicitly set Possible status', async () => {
   assert.equal(statusNotifications.length,1);
 });
 
+test('admin file revision workflow publishes clear member-facing statuses and requires a fresh revised file', async () => {
+  const created = await paidRazorpayIntent();
+  const orderId = created.verify.payload.orderId;
+  const requested = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Revision Requested' } });
+  assert.equal(requested.response.status,200);
+  assert.equal(requested.payload.order.status,'File Review');
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&item.message.startsWith('Revision Requested:')));
+  const progress = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Revision In Progress' } });
+  assert.equal(progress.response.status,200);
+  assert.equal(progress.payload.order.status,'Processing');
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&item.message.startsWith('Revision In Progress:')));
+  const objectPath = `${customerId}/${orderId}/processed/revised-result.bin`;
+  state.objects.set(objectPath,'revised');
+  const inserted = await call('/api/supabase/rest/v1/order_files', { method:'POST', token:tokens.admin, body:{ order_id:orderId, owner_id:customerId, kind:'processed', bucket_id:'private-ecu-files', object_path:objectPath, original_name:'revised-result.bin', mime_type:'application/octet-stream', size_bytes:12, uploaded_by:adminId } });
+  assert.equal(inserted.response.status,201);
+  const delivered = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Updated File Delivered' } });
+  assert.equal(delivered.response.status,200);
+  assert.equal(delivered.payload.order.status,'Completed');
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&item.message.startsWith('Updated File Delivered:')));
+});
+
 test('admin cannot mark an order Completed before a processed file exists', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
