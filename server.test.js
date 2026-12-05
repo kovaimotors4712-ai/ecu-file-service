@@ -2492,6 +2492,17 @@ test('customer account hides sign-in controls after successful login and shows s
 });
 
 
+test('admin accounts load their own customer orders and revision status is shown as the effective order status', () => {
+  const customer = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  assert.match(customer, /#account-trigger'\)\.addEventListener\('click', \(\) => \{ dialog\.showModal\(\); if \(session\?\.user\?\.id\)/);
+  assert.match(customer, /if \(session\?\.user\?\.id\) \{\s*loadCustomerPrivateRequests\(\);\s*loadCustomerOrders\(\);/);
+  assert.match(admin, /function getEffectiveOrderStatus\(order\)/);
+  assert.match(admin, /escape\(displayStatus\)\+'<\\/span>/);
+  assert.match(admin, /table:'notifications'/);
+  assert.match(admin, /getEffectiveOrderStatus\(order\)!==statusVal/);
+});
+
 test('message notifications and actionable admin summary are wired without changing message sending', () => {
   const server=fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   const admin=fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
