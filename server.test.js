@@ -649,6 +649,10 @@ test('Razorpay webhook migration preserves AIRBAG validation and both private ph
   assert.match(migration, /'module_photo'/);
   assert.match(migration, /'part_number_photo'/);
   assert.match(migration, /from storage\.objects/);
+  assert.match(migration, /efsi_finalize_second_stage_payment_webhook/);
+  assert.match(migration, /efsi\.razorpay_second_stage_verified/);
+  assert.match(migration, /current_setting\('role', true\)/);
+  assert.match(migration, /grant execute on function public\.efsi_finalize_second_stage_payment_webhook/);
 });
 
 test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
@@ -3344,12 +3348,11 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
 Object.assign(row,body);return response(200,[{...row}]);
       }
       if(url.pathname==='/rest/v1/orders'&&method==='GET')return response(200,[{...order}]);
-      if(url.pathname==='/rest/v1/orders'&&method==='PATCH'){
-        if(url.searchParams.get('status')==='eq.Possible'&&order.status!=='Possible')return response(200,[]);
-        if(url.searchParams.get('second_stage_status')==='eq.pending'&&order.second_stage_status!=='pending')return response(200,[]);
-        const linkFilter=url.searchParams.get('second_stage_payment_link_id');if(linkFilter&&linkFilter!=='eq.plink_SecondStage01')return response(200,[]);
-        if(body.status==='Processing'&&order.status!=='Possible')return response(200,[]);
-        Object.assign(order,body);return response(200,[{...order}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_second_stage_payment_webhook'&&method==='POST'){
+        assert.deepEqual(body,{p_order_id:orderId,p_payment_link_id:'plink_SecondStage01',p_payment_id:'pay_SecondStage01',p_amount_paise:15000});
+        if(order.status==='Processing'&&order.second_stage_status==='paid')return response(200,false);
+        Object.assign(order,{second_stage_status:'paid',second_stage_razorpay_payment_id:'pay_SecondStage01',second_stage_payment_link_id:'plink_SecondStage01',status:'Processing'});
+        return response(200,true);
       }
       throw new Error('Unexpected test Supabase route: '+route);
     },
