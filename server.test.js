@@ -1547,7 +1547,7 @@ test('static source contains category field isolation, provider routes, Resend, 
   assert.match(styles,/\.ecu-service-option\[hidden\]\s*\{\s*display:\s*none\s*!important/i);
   assert.match(auth,/MODIFIED \/ PROCESSED FILE/);
   assert.match(auth,/statusStepMap/);
-  assert.match(auth,/Original file record unavailable/);
+  assert.match(auth,/Original file not available/);
   assert.match(auth,/customer-original-download/);
   assert.ok(auth.includes('content\\/'));
   assert.match(auth,/Revision In Progress/);
@@ -1930,7 +1930,7 @@ test('SEO: duplicate /index.html homepage permanently redirects to the canonical
 
 test('regression test: index.html references auth.js with version parameter and server serves static assets correctly', async () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('auth.js?v=20261205-airbag-upload-retry'));
+  assert.ok(indexHtml.includes('auth.js?v=20261205-customer-order-status-ux'));
   assert.ok(indexHtml.includes('app.js?v=20261205-airbag-upload-retry'));
   assert.ok(indexHtml.includes('supabase.js?v=ba583d0'));
 });
@@ -2511,7 +2511,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
-  assert.ok(adminHtml.includes('admin.js?v=20261205-revision-status-display'));
+  assert.ok(adminHtml.includes('admin.js?v=20261205-auto-complete-upload'));
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
@@ -2775,7 +2775,7 @@ test('admin order rendering loads revision notifications before displaying revis
   assert.match(source, /adminApi\('\/api\/admin\/orders\/revision-status'\)/);
   assert.match(source, /adminOrderNotifications = Array\.isArray\(revisionNotifications\) \? revisionNotifications : \[\]/);
   assert.match(source, /Array\.isArray\(adminOrderNotifications\)/);
-  assert.ok(html.includes('admin.js?v=20261205-revision-status-display'));
+  assert.ok(html.includes('admin.js?v=20261205-auto-complete-upload'));
 });
 
 test('admin dashboard validates its access token and loads sections independently', () => {
@@ -2786,7 +2786,7 @@ test('admin dashboard validates its access token and loads sections independentl
   assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
   assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
   assert.match(html, /auth\.js\?v=20261205-admin-customer-orders/);
-  assert.ok(html.includes('admin.js?v=20261205-revision-status-display'));
+  assert.ok(html.includes('admin.js?v=20261205-auto-complete-upload'));
 });
 
 test('admin dashboard separates software orders and identifies the requesting member', () => {
