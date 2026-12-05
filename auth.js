@@ -91,7 +91,7 @@
     }
     return result;
   }
-  async function upload(bucketPath, file) {
+  async function upload(bucketPath, file, { allowExisting = false } = {}) {
     const token = await accessToken();
     if (!token) throw new Error('Sign in before uploading a private file.');
     const encoded = bucketPath.split('/').map(encodeURIComponent).join('/');
@@ -100,8 +100,20 @@
     });
     const raw = await response.text();
     let result; try { result = raw ? JSON.parse(raw) : null; } catch { result = raw; }
-    if (!response.ok && response.status !== 409) throw new Error(result?.message || result?.error || `File upload failed (${response.status})`);
-    return result || { duplicate: response.status === 409 };
+    // Storage may return HTTP 400 for its KeyAlreadyExists/ResourceAlreadyExists
+    // conflict. Checkout callers may proceed only provisionally: the server's
+    // staging endpoint re-downloads and verifies the exact size and SHA-256
+    // (and validates both Airbag photo signatures) before payment can begin.
+    const isExactExistingObjectConflict =
+      result?.code === 'KeyAlreadyExists' &&
+      result?.error === 'Duplicate' &&
+      result?.message === 'The resource already exists' &&
+      String(result?.statusCode) === '409';
+    const verifiedLaterDuplicate = allowExisting &&
+      (response.status === 400 || response.status === 409) &&
+      isExactExistingObjectConflict;
+    if (!response.ok && !verifiedLaterDuplicate) throw new Error(result?.message || result?.error || `File upload failed (${response.status})`);
+    return result || { duplicate: verifiedLaterDuplicate };
   }
   async function download(bucketPath) {
     const token = await accessToken();
@@ -355,20 +367,26 @@
     list.textContent = 'Loading your orders…';
     try {
       const [rows, softwareRows] = await Promise.all([
-        rest(`orders?select=id,status,category,vehicle_brand,vehicle_type,vehicle_model,vehicle_year,ecu_manufacturer,ecu_model,reading_tool,selected_services,payment_status,payment_provider,provider_order_id,provider_payment_id,second_stage_amount,second_stage_status,second_stage_payment_link,created_at,order_files!order_files_order_id_fkey(id,kind,original_name,object_path,created_at),customer_hidden_at&customer_id=eq.${encodeURIComponent(customerId)}&customer_hidden_at=${showHiddenOrders?'not.is.null':'is.null'}&order=created_at.desc&limit=50`),
+        rest(`orders?select=id,status,category,vehicle_brand,vehicle_type,vehicle_model,vehicle_year,ecu_manufacturer,ecu_model,reading_tool,selected_services,payment_status,payment_provider,provider_order_id,provider_payment_id,second_stage_amount,second_stage_status,second_stage_payment_link,created_at,updated_at,order_files!order_files_order_id_fkey(id,kind,original_name,object_path,created_at),customer_hidden_at&customer_id=eq.${encodeURIComponent(customerId)}&customer_hidden_at=${showHiddenOrders?'not.is.null':'is.null'}&order=created_at.desc&limit=50`),
         rest(`forum_customer_requests?select=id,request_type,title,body,status,admin_reply,customer_auto_reply,software_product_id,software_status,software_payment_link,software_delivery_path,software_delivery_name,created_at,updated_at,customer_hidden_at&request_type=eq.software_requirement&customer_hidden_at=${showHiddenOrders?'not.is.null':'is.null'}&status=neq.closed&order=created_at.desc&limit=50`).catch(()=>[])
       ]);
       if (requestId !== ordersRequest || session?.user?.id !== customerId) return;
       if ((!Array.isArray(rows)||!rows.length) && (!Array.isArray(softwareRows)||!softwareRows.length)) { list.textContent = showHiddenOrders?'No hidden orders.':'No orders yet. Your active and completed file and software requests will appear here.'; return; }
       const fileCards = (Array.isArray(rows)?rows:[]).map(order => {
         const files = Array.isArray(order.order_files) ? order.order_files : [];
+        const originalFile = files.find(file => file.kind === 'original' && /^content\/[a-f0-9]{64}$/.test(String(file.object_path || '')));
         const processed = files.filter(file => file.kind === 'processed' && String(file.object_path || '').startsWith(`${customerId}/${order.id}/processed/`)).sort((a,b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
         const vehicle = [order.vehicle_year, order.vehicle_brand, order.vehicle_model].filter(Boolean).join(' ');
-        const statusSteps = ['Payment', 'File Received', 'File Review', 'Processing', 'Completed'];
-        const currentStepIndex = statusSteps.indexOf(order.status) >= 0 ? statusSteps.indexOf(order.status) : 0;
-        const timeline = `<div class="order-timeline">${statusSteps.map((step, index) => `<span class="${index <= currentStepIndex ? 'active' : ''}">${step}</span>`).join(' → ')}</div>`;
-        const secondStage = order.second_stage_amount > 0 ? `<div style="margin-top:10px;padding:10px;background:#fff8ed;border:1px solid #fce3b8;border-radius:4px"><p style="margin:0 0 5px;font-size:12px"><strong>Second-Stage Payment:</strong> ${formatINR(order.second_stage_amount)} (${order.second_stage_status === 'paid' ? '<span style="color:#586b24">Paid</span>' : '<span style="color:#a87a2a">Pending</span>'})</p>${(order.second_stage_status !== 'paid' && order.second_stage_payment_link) ? `<a href="${escapeHtml(order.second_stage_payment_link)}" target="_blank" rel="noopener noreferrer" class="button button-dark" style="font-size:10px;padding:5px 10px;text-decoration:none;display:inline-block">Pay Now</a>` : ''}</div>` : '';
-        return `<details class="customer-order-card customer-order-collapsible" data-order-id="${escapeHtml(order.id)}"><summary class="customer-order-top"><b>File Order: ${escapeHtml(order.id.slice(0, 8))} · ${escapeHtml(vehicle || order.category)}</b><span>${escapeHtml(order.status)} <span aria-hidden="true">＋</span></span></summary><div class="customer-order-body"><p><strong>Vehicle:</strong> ${escapeHtml(vehicle || order.category)}</p><p><strong>Services:</strong> ${escapeHtml((order.selected_services || []).join(', '))}</p><p><strong>Created:</strong> ${new Date(order.created_at).toLocaleDateString()}</p>${timeline}${secondStage}</div><div class="customer-order-actions">${processed.length > 0 ? `<button type="button" class="customer-file-download" data-order-id="${escapeHtml(order.id)}" data-object-path="${escapeHtml(processed[0].object_path)}" data-file-name="${escapeHtml(processed[0].original_name)}">Result Ready · Download</button>` : '<small>Processing...</small>'}<button type="button" class="customer-messages-open" data-order-id="${escapeHtml(order.id)}">Messages</button><button type="button" class="customer-order-hide" data-order-id="${escapeHtml(order.id)}" data-hidden="${order.customer_hidden_at ? 'true' : 'false'}">${order.customer_hidden_at ? 'Restore to history' : 'Hide from history'}</button></div></details>`;
+        const status = String(order.status || 'New');
+        const statusSteps = ['Payment Verified', 'File Received', 'File Review', 'Processing', 'Completed'];
+        const statusStepMap = {'Payment Pending':-1,'New':1,'File Review':2,'Processing':3,'Possible':3,'Not Possible':2,'Revision Requested':3,'Revision In Progress':3,'Updated File Delivered':4,'Completed':4,'Cancelled':-1};
+        const currentStepIndex = statusStepMap[status] ?? 1;
+        const timeline = `<div class="order-timeline" aria-label="Order progress">${statusSteps.map((step, index) => `<span class="${index <= currentStepIndex ? 'active' : ''}">${step}</span>`).join(' → ')}</div>`;
+        const statusMessages = {'Payment Pending':'Payment confirmation is pending. Your order will move forward after payment is verified.','New':'Payment verified and your original file received. Our team will review it next.','File Review':'Our team is reviewing your original file and checking service feasibility.','Processing':'Your file is being processed by our team.','Possible':'The requested file service is possible. Check the order for any additional payment step.','Not Possible':'We cannot proceed with the requested service based on the current file review. Please check Messages for details.','Revision Requested':'Your revision request has been received. Our team will review it and update the file.','Revision In Progress':'Your revised file is being processed.','Updated File Delivered':'Your updated modified file is ready. Download the latest result below.','Completed':'Your modified file is ready. Download the latest processed result below.','Cancelled':'This order has been cancelled.'};
+        const latestResult = processed[0] || null;
+        const fileSummary = `<div class="customer-order-files"><div class="customer-order-file-row"><span>ORIGINAL FILE</span><b>${originalFile ? escapeHtml(originalFile.original_name) : 'Original file record unavailable'}</b><small>${originalFile ? 'Your submitted file is safely stored' : 'Please contact the team if you need help'}</small>${originalFile ? `<button type="button" class="customer-original-download" data-order-id="${escapeHtml(order.id)}" data-object-path="${escapeHtml(originalFile.object_path)}" data-file-name="${escapeHtml(originalFile.original_name)}">Download Original File</button>` : ''}</div><div class="customer-order-file-row customer-order-result-row"><span>MODIFIED / PROCESSED FILE</span><b>${latestResult ? escapeHtml(latestResult.original_name) : 'Not ready yet'}</b><small>${latestResult ? 'Latest result available for secure download' : 'Your team will add the modified file here after processing'}</small></div></div>`;
+        const secondStage = order.second_stage_amount > 0 ? `<div class="customer-order-payment"><p><strong>Second-Stage Payment:</strong> ${formatINR(order.second_stage_amount)} (${order.second_stage_status === 'paid' ? '<span class="paid">Paid</span>' : '<span class="pending">Pending</span>'})</p>${(order.second_stage_status !== 'paid' && order.second_stage_payment_link) ? `<a href="${escapeHtml(order.second_stage_payment_link)}" target="_blank" rel="noopener noreferrer" class="button button-dark">Pay Now</a>` : ''}</div>` : '';
+        return `<details class="customer-order-card customer-order-collapsible" data-order-id="${escapeHtml(order.id)}"><summary class="customer-order-top"><b>File Order: ${escapeHtml(order.id.slice(0, 8))} · ${escapeHtml(vehicle || order.category)}</b><span>${escapeHtml(status)} <span aria-hidden="true">＋</span></span></summary><div class="customer-order-body"><p><strong>Vehicle:</strong> ${escapeHtml(vehicle || order.category)}</p><p><strong>Services:</strong> ${escapeHtml((order.selected_services || []).join(', '))}</p><p><strong>Created:</strong> ${new Date(order.created_at).toLocaleDateString()}</p><p class="customer-order-status-message">${escapeHtml(statusMessages[status] || 'Your order has been updated. Check the latest status and messages below.')}</p>${timeline}${fileSummary}${secondStage}<small class="customer-order-updated">Last updated: ${new Date(order.updated_at || order.created_at).toLocaleString()}</small></div><div class="customer-order-actions">${latestResult ? `<button type="button" class="customer-file-download" data-order-id="${escapeHtml(order.id)}" data-object-path="${escapeHtml(latestResult.object_path)}" data-file-name="${escapeHtml(latestResult.original_name)}">Download Modified File · Latest Result</button>` : '<small>Modified file is not ready yet.</small>'}<button type="button" class="customer-messages-open" data-order-id="${escapeHtml(order.id)}">Messages</button><button type="button" class="customer-order-hide" data-order-id="${escapeHtml(order.id)}" data-hidden="${order.customer_hidden_at ? 'true' : 'false'}">${order.customer_hidden_at ? 'Restore to history' : 'Hide from history'}</button></div></details>`;
       });
       const softwareCards = (Array.isArray(softwareRows)?softwareRows:[]).map(item=>{
         const rawStatus=String(item.software_status||'requested').toLowerCase();
@@ -701,6 +719,14 @@
       button.disabled = false;
       button.textContent = prevText;
     }
+  });
+
+  document.querySelector('#customer-orders .customer-order-list')?.addEventListener('click', async event => {
+    const button = event.target.closest('.customer-original-download'); if (!button || button.disabled) return;
+    const orderId = button.dataset.orderId; const objectPath = button.dataset.objectPath || '';
+    if (!/^[0-9a-f-]{36}$/i.test(orderId || '') || !/^content\/[a-f0-9]{64}$/.test(objectPath)) { message.textContent = 'This original-file link is not valid for your account.'; return; }
+    button.disabled = true;
+    try { const blob = await download(`private-ecu-files/${objectPath}`); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = button.dataset.fileName || 'original-file.bin'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); message.textContent = 'Your original file download has started.'; } catch (error) { message.textContent = error.message || 'The original file could not be downloaded.'; } finally { button.disabled = false; }
   });
 
   document.querySelector('#customer-orders .customer-order-list')?.addEventListener('click', async event => {

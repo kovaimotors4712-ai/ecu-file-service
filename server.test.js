@@ -1540,8 +1540,17 @@ test('static source contains category field isolation, provider routes, Resend, 
   const app = fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
   const index = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
   const admin = fs.readFileSync(path.join(__dirname,'admin.js'),'utf8');
+  const auth = fs.readFileSync(path.join(__dirname,'auth.js'),'utf8');
+  const styles = fs.readFileSync(path.join(__dirname,'styles.css'),'utf8');
   const serverSource = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   assert.match(app,/category === 'ECU'/);
+  assert.match(styles,/\.ecu-service-option\[hidden\]\s*\{\s*display:\s*none\s*!important/i);
+  assert.match(auth,/MODIFIED \/ PROCESSED FILE/);
+  assert.match(auth,/statusStepMap/);
+  assert.match(auth,/Original file record unavailable/);
+  assert.match(auth,/customer-original-download/);
+  assert.ok(auth.includes('content\\/'));
+  assert.match(auth,/Revision In Progress/);
   assert.match(app,/control\.disabled = !ecu/);
   assert.match(app,/Year is required for Airbag Crash Clear/);
   assert.doesNotMatch(index,/value="DASHBOARD"/);
@@ -1921,8 +1930,8 @@ test('SEO: duplicate /index.html homepage permanently redirects to the canonical
 
 test('regression test: index.html references auth.js with version parameter and server serves static assets correctly', async () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('auth.js?v=20261205-admin-customer-orders'));
-  assert.ok(indexHtml.includes('app.js?v=20261025-homepage-order'));
+  assert.ok(indexHtml.includes('auth.js?v=20261205-airbag-upload-retry'));
+  assert.ok(indexHtml.includes('app.js?v=20261205-airbag-upload-retry'));
   assert.ok(indexHtml.includes('supabase.js?v=ba583d0'));
 });
 
@@ -2096,8 +2105,8 @@ test('payment finalization and notification failures are visible in safe operati
 test('updated customer and admin scripts use cache-busted recovery assets', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261205-admin-customer-orders/);
-  assert.match(indexSource, /app\.js\?v=20261025-homepage-order/);
+  assert.match(indexSource, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(indexSource, /app\.js\?v=20261205-airbag-upload-retry/);
   assert.ok(adminSource.includes('auth.js?v=20261205-admin-customer-orders'));
 });
 
@@ -2111,7 +2120,7 @@ test('saved checkout shows immediate payment-check feedback and bounded recovery
   assert.match(authSource, /Loading the saved checkout timed out/);
   assert.match(authSource, /No new payment was started/);
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261205-admin-customer-orders/);
+  assert.match(indexSource, /auth\.js\?v=20261205-airbag-upload-retry/);
 });
 test('second-stage trigger permits normal first-stage paid-order inserts with default pending state', () => {
   const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261017_fix_second_stage_insert_guard.sql'), 'utf8');
@@ -2533,7 +2542,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
   assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
   assert.match(html, /styles\.css\?v=20261204-homepage-conversion/);
-  assert.match(html, /auth\.js\?v=20261205-admin-customer-orders/);
+  assert.match(html, /auth\.js\?v=20261205-airbag-upload-retry/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /software_payment_link_id is not null/);
   assert.match(migration, /Use Hide from history instead/);
@@ -2577,7 +2586,7 @@ test('customer account hides sign-in controls after successful login and shows s
   assert.match(customer, /You’re signed in/);
   assert.match(customer, /My account · Signed in/);
   assert.match(customer, /Account confirmed\. You’re signed in and can view your orders below\./);
-  assert.match(html, /auth\.js\?v=20261205-admin-customer-orders/);
+  assert.match(html, /auth\.js\?v=20261205-airbag-upload-retry/);
 });
 
 
@@ -3528,4 +3537,24 @@ test('Razorpay Payment Link creation is serialized and unsaved links are not rep
   assert.match(source, /updatedRows\.length !== 1/);
   assert.match(source, /savedRows\.length!==1/);
   assert.match(source, /cancelUnattachedRazorpayPaymentLink/);
+});
+
+
+test('Airbag checkout accepts only the exact existing-object conflict before server-side file integrity verification', () => {
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(auth, /verifiedLaterDuplicate = allowExisting &&\s*\(response\.status === 400 \|\| response\.status === 409\)/);
+  assert.match(auth, /isExactExistingObjectConflict =\s*result\?\.code === 'KeyAlreadyExists'/);
+  assert.match(auth, /response\.status === 409/);
+  assert.match(auth, /response\.status === 400/);
+  assert.match(auth, /result\?\.code === 'KeyAlreadyExists'/);
+  assert.match(server, /rows\[0\]\.request_sha256!==expectedHash/);
+  assert.match(auth, /result\?\.error === 'Duplicate'/);
+  assert.match(auth, /result\?\.message === 'The resource already exists'/);
+  assert.match(app, /backend\.upload\(`private-ecu-files\/\$\{encoded\}`,file,\{allowExisting:true\}\)/);
+  assert.match(app, /backend\.upload\(`private-ecu-files\/\$\{meta\.storagePath\}`, input\.files\[0\], \{allowExisting:true\}\)/);
+  assert.match(server, /verifyStoredObject\(customer, intent\)/);
+  assert.match(server, /verifyStagedAirbagPhoto\(intent, photo, label\)/);
+  assert.match(server, /safeEqualHex\(digest, String\(photo\.sha256\)\)/);
 });

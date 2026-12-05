@@ -334,3 +334,19 @@ body { background: var(--paper); color: #172733; }
 @media(max-width:740px){.hero-proof-link span b{font-size:9px}}
 /* Hide DTC Search while the customer is actively viewing the file-service form. */
 .floating-dtc-cta.is-order-flow-hidden{display:none!important}
+
+/* Customer File Service order clarity */
+.customer-order-files{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0}
+.customer-order-file-row{min-width:0;padding:11px;border:1px solid var(--line);background:#fbfcf8;display:flex;flex-direction:column;gap:5px}
+.customer-order-file-row>span{font:800 8px var(--mono);letter-spacing:.09em;color:#7d8983}
+.customer-order-file-row>b{font-size:10px;overflow-wrap:anywhere}
+.customer-order-file-row>small,.customer-order-updated{font-size:9px;color:var(--muted)}
+.customer-order-result-row{background:#f3f8ed;border-color:#dce8ce}
+.customer-order-status-message{padding:10px 12px;background:#f5f8f1;border-left:3px solid #6c8b48;line-height:1.65}
+.customer-order-payment{margin-top:10px;padding:10px;background:#fff8ed;border:1px solid #fce3b8}
+.customer-order-payment p{margin:0 0 7px;font-size:12px}
+.customer-order-payment .paid{color:#586b24}.customer-order-payment .pending{color:#a87a2a}
+@media(max-width:520px){.customer-order-files{grid-template-columns:1fr}.customer-order-card .order-timeline{flex-wrap:wrap;line-height:1.8}}
+
+/* Ensure hidden ECU-only choices stay hidden in the Airbag workflow. */
+.ecu-service-option[hidden]{display:none!important}
