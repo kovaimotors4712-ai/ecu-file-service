@@ -362,10 +362,10 @@
     if(!created.response.ok) throw new Error(created.result?.error||'Secure checkout could not be saved.');
     activeIntent={id:created.result.intentId,status:created.result.status,amount_paise:created.result.amount,currency:created.result.currency,storage_path:created.result.storagePath,expires_at:created.result.expiresAt,request_sha256:created.result.requestSha256,original_sha256:request.originalSha256,original_name:file.name,original_size:file.size,request_json:request};
     const encoded=activeIntent.storage_path.split('/').map(encodeURIComponent).join('/');
-    await backend.upload(`private-ecu-files/${encoded}`,file);
+    await backend.upload(`private-ecu-files/${encoded}`,file,{allowExisting:true});
     if (request.category === 'AIRBAG') {
       for (const [input,meta] of [[modulePhotoInput,request.modulePhoto],[partNumberPhotoInput,request.partNumberPhoto]]) {
-        if (input?.files?.[0]) await backend.upload(`private-ecu-files/${meta.storagePath}`, input.files[0]);
+        if (input?.files?.[0]) await backend.upload(`private-ecu-files/${meta.storagePath}`, input.files[0], {allowExisting:true});
       }
     }
     const staged=await fetchJson(`/api/checkout/intents/${encodeURIComponent(activeIntent.id)}/stage`,{method:'POST',headers:{Authorization:`Bearer ${token}`}},30000);
