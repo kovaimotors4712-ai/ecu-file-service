@@ -3004,7 +3004,7 @@ test('private Telegram admin alerts are server-side and do not require new Supab
   assert.match(store, /return=representation/);
   assert.match(store, /software-request-notification/);
   assert.match(auth, /function isAdminAccount\(\)/);
-  assert.match(auth, /ordersPanel\.hidden = !signedIn \|\| isAdmin/);
+  assert.match(auth, /ordersPanel\.hidden = !signedIn;/);
   assert.doesNotMatch(server, /create table.*telegram/i);
 });
 
