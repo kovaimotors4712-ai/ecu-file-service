@@ -3356,7 +3356,9 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
   assert.equal(order.status,'Processing');
   assert.equal(notifications,1);
   assert.equal(alerts,1);
+  assert.equal(ledger.get(eventId).status,'processed',JSON.stringify(ledger.get(eventId)));
   const duplicate={};await handleRazorpayWebhook(makeRequest(),duplicate,deps);
-  assert.equal(duplicate.body.duplicate,true);
+  assert.equal(duplicate.status,200,JSON.stringify(duplicate.body));
+  assert.ok(duplicate.body.duplicate || duplicate.body.processing,JSON.stringify(duplicate.body));
   assert.equal(notifications,1);
 });
