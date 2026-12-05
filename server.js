@@ -1081,11 +1081,6 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
   return true;
 }
 
-async function handleAdminMarkSecondStageUnpaid(request, response) {
-  jsonResponse(response, 410, { error: 'Verified payments cannot be manually reversed. Use the official refund process if a refund is required.' });
-  return true;
-}
-
 async function handleAdminMarkSecondStagePaid(request, response) {
   jsonResponse(response, 410, { error: 'Second-stage payment status is updated automatically after Razorpay verifies payment.' });
   return true;
