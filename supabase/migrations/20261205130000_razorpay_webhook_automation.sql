@@ -384,4 +384,86 @@ $function$;
 revoke all on function public.efsi_finalize_second_stage_payment_webhook(uuid,text,text,bigint) from public, anon, authenticated;
 grant execute on function public.efsi_finalize_second_stage_payment_webhook(uuid,text,text,bigint) to service_role;
 
+
+-- Narrow SECURITY DEFINER bridge for Software Store payment updates.
+-- No table-level grants are widened; only service_role can execute this routine.
+create or replace function public.efsi_finalize_software_payment_webhook(
+  p_request_id uuid,
+  p_payment_link_id text,
+  p_payment_id text,
+  p_amount_paise bigint
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_request public.forum_customer_requests%rowtype;
+  v_status text;
+begin
+  if coalesce(current_setting('role', true), '') <> 'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  if p_request_id is null
+     or p_payment_link_id is null or p_payment_link_id !~ '^plink_[A-Za-z0-9]+
+
+     or p_payment_id is null or p_payment_id !~ '^pay_[A-Za-z0-9]+
+
+     or p_amount_paise is null or p_amount_paise < 1 then
+    raise exception 'Invalid verified software payment data' using errcode='22023';
+  end if;
+
+  select * into v_request
+  from public.forum_customer_requests
+  where id = p_request_id
+  for update;
+
+  if not found then
+    raise exception 'Software request not found' using errcode='P0002';
+  end if;
+  if v_request.request_type is distinct from 'software_requirement'
+     or v_request.software_payment_link_id is distinct from p_payment_link_id
+     or v_request.quoted_price_paise is null
+     or v_request.quoted_price_paise <> p_amount_paise then
+    raise exception 'Payment Link does not match the saved software request' using errcode='22023';
+  end if;
+  if v_request.software_razorpay_payment_id is not null
+     and v_request.software_razorpay_payment_id <> p_payment_id then
+    raise exception 'Software request is already linked to a different Razorpay payment' using errcode='23505';
+  end if;
+
+  v_status := lower(coalesce(v_request.software_status, ''));
+  if v_status in ('paid', 'delivered') then
+    if v_request.software_payment_verified_at is null
+       or v_request.software_razorpay_payment_id is null then
+      update public.forum_customer_requests
+      set software_payment_verified_at = coalesce(software_payment_verified_at, now()),
+          software_razorpay_payment_id = coalesce(software_razorpay_payment_id, p_payment_id),
+          updated_at = now()
+      where id = p_request_id;
+    end if;
+    return false;
+  end if;
+
+  if v_status <> 'awaiting_payment' then
+    raise exception 'Software request is not awaiting payment' using errcode='23514';
+  end if;
+
+  update public.forum_customer_requests
+  set software_status = 'paid',
+      status = 'in_review',
+      software_payment_verified_at = coalesce(software_payment_verified_at, now()),
+      software_razorpay_payment_id = p_payment_id,
+      admin_reply = 'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.',
+      updated_at = now()
+  where id = p_request_id;
+
+  return true;
+end;
+$function$;
+
+revoke all on function public.efsi_finalize_software_payment_webhook(uuid,text,text,bigint) from public, anon, authenticated;
+grant execute on function public.efsi_finalize_software_payment_webhook(uuid,text,text,bigint) to service_role;
+
 commit;
