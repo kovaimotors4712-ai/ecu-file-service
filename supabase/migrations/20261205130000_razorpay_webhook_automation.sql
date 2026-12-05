@@ -309,7 +309,7 @@ create or replace function public.efsi_finalize_second_stage_payment_webhook(
 )
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $function$
 declare
