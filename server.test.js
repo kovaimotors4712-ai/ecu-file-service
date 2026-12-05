@@ -3334,6 +3334,7 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
         if(url.searchParams.get('status')==='eq.Possible'&&order.status!=='Possible')return response(200,[]);
         if(url.searchParams.get('second_stage_status')==='eq.pending'&&order.second_stage_status!=='pending')return response(200,[]);
         const linkFilter=url.searchParams.get('second_stage_payment_link_id');if(linkFilter&&linkFilter!=='eq.plink_SecondStage01')return response(200,[]);
+        if(body.status==='Processing'&&order.status!=='Possible')return response(200,[]);
         Object.assign(order,body);return response(200,[{...order}]);
       }
       throw new Error('Unexpected test Supabase route: '+route);
