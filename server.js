@@ -1572,6 +1572,7 @@ function triggerCleanupWorker(delay = 2000) {
   cleanupWorkerTimer = setTimeout(async () => {
     cleanupWorkerTimer = null;
     await cleanupExpiredCheckoutIntents().catch(() => {});
+    await cleanupExpiredSoftwareRequests().catch(error => console.error('[software-request-cleanup] Run failed', { message: String(error.message || error).slice(0, 250) }));
     triggerCleanupWorker(60 * 60 * 1000);
   }, delay);
   cleanupWorkerTimer.unref();
@@ -1592,6 +1593,26 @@ function triggerNotificationWorker(delay = 500) {
     await run();
   }, delay);
   notificationWorkerTimer.unref();
+}
+
+async function cleanupExpiredSoftwareRequests() {
+  if (!supabaseServiceRoleKey) return 0;
+  const token = serviceToken();
+  const now = new Date().toISOString();
+  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  const query = 'rest/v1/forum_customer_requests?select=id&request_type=eq.software_requirement&software_status=eq.requested&status=eq.open&admin_archived_at=is.null&customer_hidden_at=is.null&updated_at=lt.' + encodeURIComponent(cutoff) + '&quoted_price_paise=is.null&software_payment_link_id=is.null&software_payment_link=is.null&software_delivery_path=is.null&software_delivery_url=is.null&software_delivery_name=is.null&software_payment_verified_at=is.null&limit=100';
+  const response = await supabaseRequest(token, query, { timeoutMs: 15000 });
+  if (!response.ok) throw new Error('Could not load stale software requests for expiry.');
+  const rows = await response.json();
+  let expired = 0;
+  for (const row of rows) {
+    const filter = 'rest/v1/forum_customer_requests?id=eq.' + encodeURIComponent(row.id) + '&request_type=eq.software_requirement&software_status=eq.requested&status=eq.open&admin_archived_at=is.null&customer_hidden_at=is.null&updated_at=lt.' + encodeURIComponent(cutoff) + '&quoted_price_paise=is.null&software_payment_link_id=is.null&software_payment_link=is.null&software_delivery_path=is.null&software_delivery_url=is.null&software_delivery_name=is.null&software_payment_verified_at=is.null';
+    const saved = await supabaseRequest(token, filter, { method: 'PATCH', prefer: 'return=minimal', body: { software_status: 'cancelled', status: 'closed', admin_archived_at: now, customer_hidden_at: now, updated_at: now }, timeoutMs: 12000 });
+    if (saved.ok) expired += 1;
+    else console.error('[software-request-cleanup] Could not expire stale request', { requestId: row.id, status: saved.status });
+  }
+  if (expired) console.log('[software-request-cleanup] Expired untouched requests', { count: expired });
+  return expired;
 }
 
 async function cleanupExpiredCheckoutIntents() {
@@ -3025,5 +3046,5 @@ if (require.main === module) {
     triggerNotificationWorker(1000);
   });
 } else if (process.env.NODE_ENV === 'test') {
-  module.exports = { createHttpServer, flushNotificationOutbox, cleanupExpiredCheckoutIntents, setTestUpstreamRequest(handler) { if (handler !== null && typeof handler !== 'function') throw new TypeError('Test upstream must be a function or null.'); testUpstreamRequest = handler; } };
+  module.exports = { createHttpServer, flushNotificationOutbox, cleanupExpiredCheckoutIntents, cleanupExpiredSoftwareRequests, setTestUpstreamRequest(handler) { if (handler !== null && typeof handler !== 'function') throw new TypeError('Test upstream must be a function or null.'); testUpstreamRequest = handler; } };
 }
