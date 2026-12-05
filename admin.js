@@ -1039,7 +1039,7 @@
         deleteRestriction.textContent=hasPaymentOrDeliveryHistory?'Paid or delivered request: an extra confirmation is required. Deletion also removes its request and message history.':hasUnsettledPaymentLink?'This request has an active Razorpay payment link. Cancel or let the link expire before deleting the request.':'Permanently deletes this request and its associated private messages.';
         removeRequest.addEventListener('click',async function(){
           if(hasUnsettledPaymentLink){alert('This request still has an active Razorpay payment link. Cancel the link or wait until it expires before deleting the request.');return;}
-          if(hasPaymentOrDeliveryHistory&&!window.confirm('This software request has been PAID and/or DELIVERED. Are you sure you want to PERMANENTLY DELETE it? The request, its private messages and the payment/delivery details stored on this request will be removed. Razorpay payment records remain in your Razorpay account.'))return;
+          if((!isSoftware||hasPaymentOrDeliveryHistory)&&!window.confirm(hasPaymentOrDeliveryHistory?'This software request has been PAID and/or DELIVERED. Are you sure you want to PERMANENTLY DELETE it? The request, its private messages and the payment/delivery details stored on this request will be removed. Razorpay payment records remain in your Razorpay account.':'Permanently delete this customer request and its associated private messages? This cannot be undone.'))return;
           removeRequest.disabled=true;status.classList.remove('admin-error');status.textContent='Permanently deleting customer request…';
           try{
             await backend.rest('rpc/efsi_admin_delete_customer_request',{method:'POST',body:{p_request_id:row.id}});
