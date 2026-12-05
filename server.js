@@ -85,6 +85,8 @@ const paymentGateSchemaReady = process.env.PAYMENT_GATE_SCHEMA_READY === 'true';
 const maxJsonBytes = 64 * 1024;
 const paymentAttempts = new Map();
 const completingPayments = new Map();
+// Serialize Payment Link creation per saved request within this single Render web process.
+const paymentLinkCreationLocks = new Set();
 const customerAuthTimeoutMs = 20000;
 const outboundHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 32, rejectUnauthorized: true });
 const maxUpstreamResponseBytes = 75 * 1024 * 1024;
@@ -318,6 +320,19 @@ function paymentProof(customerId, intentId, provider, providerOrderId, providerP
   return crypto.createHmac('sha256', paymentGateProofSecret)
     .update(['EFSI_PAYMENT_CONFIRMATION_V2', customerId, intentId, provider, providerOrderId, providerPaymentId, amount, requestSha256].join('|')).digest('hex');
 }
+async function cancelUnattachedRazorpayPaymentLink(paymentLinkId) {
+  if (!/^plink_[A-Za-z0-9]+$/.test(String(paymentLinkId || ''))) return false;
+  try {
+    const result = await razorpayApi('payment_links/' + encodeURIComponent(paymentLinkId) + '/cancel', { method: 'POST' });
+    return String(result?.status || '').toLowerCase() === 'cancelled';
+  } catch (error) {
+    console.warn('[payment-link] Could not cancel an unsaved Payment Link.', {
+      paymentLinkId: String(paymentLinkId), message: String(error.message || 'Cancellation failed.').slice(0, 160)
+    });
+    return false;
+  }
+}
+
 function safeEqualHex(left, right) {
   if (!/^[a-f0-9]{64}$/i.test(left) || !/^[a-f0-9]{64}$/i.test(right)) return false;
   return crypto.timingSafeEqual(Buffer.from(left, 'hex'), Buffer.from(right, 'hex'));
@@ -991,12 +1006,19 @@ async function handleAdminPaymentStatus(request, response) {
 
 async function handleAdminCreateSecondStagePaymentLink(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  let creationLockKey = '';
   try {
     const admin = await requireAdmin(request);
     if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
     const body = await readJson(request);
     const orderId = String(body?.orderId || '');
     if (!/^[0-9a-f-]{36}$/i.test(orderId)) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
+    creationLockKey = 'second_stage:' + orderId;
+    if (paymentLinkCreationLocks.has(creationLockKey)) {
+      jsonResponse(response, 409, { error: 'A second-stage payment link is already being created for this order. Wait a moment and refresh.' });
+      return true;
+    }
+    paymentLinkCreationLocks.add(creationLockKey);
 
     let amountPaise;
     if (body?.amountRupees !== undefined) {
@@ -1098,17 +1120,25 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       timeoutMs: 15000
     });
     if (!updated.ok) {
+      await cancelUnattachedRazorpayPaymentLink(plinkRes.id);
       const err = await updated.json().catch(() => null);
-      jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'Second-stage payment link could not be saved.' });
+      jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'Second-stage payment link could not be saved. The new Razorpay link was cancelled where possible.' });
       return true;
     }
     const updatedRows = await updated.json();
+    if (!Array.isArray(updatedRows) || updatedRows.length !== 1 || updatedRows[0]?.second_stage_payment_link_id !== plinkRes.id) {
+      await cancelUnattachedRazorpayPaymentLink(plinkRes.id);
+      jsonResponse(response, 409, { error: 'The second-stage payment link was not attached to the order. The new Razorpay link was cancelled where possible; refresh the order before retrying.' });
+      return true;
+    }
     if (order.second_stage_payment_link !== paymentLinkUrl) {
       await createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment link is ready. Open My Account → My Orders to review the details and pay securely.');
     }
     jsonResponse(response, 200, { order: updatedRows?.[0] || null });
   } catch (error) {
     jsonResponse(response, error.statusCode || (error.code === 'RAZORPAY_UPSTREAM' ? 502 : 400), { error: error.message || 'Failed to create second-stage Razorpay payment link.' });
+  } finally {
+    if (creationLockKey) paymentLinkCreationLocks.delete(creationLockKey);
   }
   return true;
 }
@@ -1731,6 +1761,7 @@ async function resolveSoftwareRequestProduct(admin, row, requestId) {
 
 async function handleAdminCreateSoftwarePaymentLink(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  let creationLockKey = '';
   try {
     const admin = await requireAdmin(request);
     if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
@@ -1739,6 +1770,12 @@ async function handleAdminCreateSoftwarePaymentLink(request, response) {
     const requestId = String(body?.requestId || '');
     const rupees = Number(body?.amountRupees);
     if (!/^[0-9a-f-]{36}$/i.test(requestId)) { jsonResponse(response, 400, { error: 'Invalid software request reference.' }); return true; }
+    creationLockKey = 'software:' + requestId;
+    if (paymentLinkCreationLocks.has(creationLockKey)) {
+      jsonResponse(response, 409, { error: 'A software payment link is already being created for this request. Wait a moment and refresh.' });
+      return true;
+    }
+    paymentLinkCreationLocks.add(creationLockKey);
     if (!Number.isFinite(rupees) || rupees <= 0 || !Number.isSafeInteger(Math.round(rupees * 100))) { jsonResponse(response, 400, { error: 'Enter a valid price greater than zero.' }); return true; }
     const amountPaise = Math.round(rupees * 100);
     const loaded = await supabaseRequest(admin.token, 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,title,body,request_type,software_product_id,software_status,quoted_price_paise,software_payment_link,software_payment_link_id,user_id,admin_reply&limit=1', { timeoutMs: 12000 });
@@ -1767,9 +1804,16 @@ async function handleAdminCreateSoftwarePaymentLink(request, response) {
     }
     const paymentLinkId=String(link?.id||''); if(!/^plink_[A-Za-z0-9]+$/.test(paymentLinkId)){jsonResponse(response,502,{error:'Razorpay did not return a valid payment-link reference.'});return true;} const paymentMessage='Your software quote is ready. Use the secure Razorpay Pay now link in My Account → Your orders to complete payment: '+paymentUrl; const priorReply=String(row.admin_reply||'').trim(); const patch={ quoted_price_paise:amountPaise, software_payment_link:paymentUrl, software_payment_link_id:paymentLinkId, software_status:'awaiting_payment', status:'waiting_for_customer', admin_reply:paymentMessage, updated_at:new Date().toISOString() };
     const saved=await supabaseRequest(admin.token,'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,quoted_price_paise,software_payment_link,software_status,status',{method:'PATCH',prefer:'return=representation',body:patch,timeoutMs:12000});
-    if(!saved.ok){jsonResponse(response,502,{error:'Payment link was created, but could not be saved to the request. Check Razorpay before retrying.'});return true;}
-    jsonResponse(response,200,{item:(await saved.json())?.[0]||null,paymentLink:paymentUrl});
+    if(!saved.ok){await cancelUnattachedRazorpayPaymentLink(paymentLinkId);jsonResponse(response,502,{error:'Payment link was created, but could not be saved to the request. The new Razorpay link was cancelled where possible.'});return true;}
+    const savedRows=await saved.json();
+    if(!Array.isArray(savedRows)||savedRows.length!==1||savedRows[0]?.software_payment_link_id!==paymentLinkId){
+      await cancelUnattachedRazorpayPaymentLink(paymentLinkId);
+      jsonResponse(response,409,{error:'The software payment link was not attached to the request. The new Razorpay link was cancelled where possible; refresh before retrying.'});
+      return true;
+    }
+    jsonResponse(response,200,{item:savedRows[0],paymentLink:paymentUrl});
   } catch(error) { jsonResponse(response,error.statusCode || (error.code==='RAZORPAY_UPSTREAM'?502:400),{error:error.message||'Could not create the software payment link.'}); }
+  finally { if (creationLockKey) paymentLinkCreationLocks.delete(creationLockKey); }
   return true;
 }
 
