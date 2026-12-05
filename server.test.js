@@ -3362,3 +3362,120 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
   assert.ok(duplicate.body.duplicate || duplicate.body.processing,JSON.stringify(duplicate.body));
   assert.equal(notifications,1);
 });
+
+
+test('Razorpay payment.captured webhook finalizes the first File Verification payment without a customer browser session', async () => {
+  const intentId='723e4567-e89b-42d3-a456-426614174000';
+  const orderId='823e4567-e89b-42d3-a456-426614174000';
+  const eventId='evt_first_stage_paid_001';
+  const requestSha='a'.repeat(64);
+  const raw=Buffer.from(JSON.stringify({event:'payment.captured',payload:{payment:{entity:{id:'pay_FirstStage01',order_id:'order_FirstStage01',status:'captured',amount:9900,currency:'INR',created_at:1796470000}}}}));
+  const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  const ledger=new Map();
+  const intent={id:intentId,customer_id:customerId,status:'PAYMENT_PENDING',payment_status:'PENDING',payment_provider:'razorpay',provider_order_id:'order_FirstStage01',provider_payment_id:null,request_sha256:requestSha,amount_paise:9900,currency:'INR',expires_at:'2026-12-06T00:00:00.000Z'};
+  let finalizeCalls=0,notifications=0,workerCalls=0;
+  const deps={
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,serviceRoleAvailable:true,razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async(_token,route,options={})=>{
+      const url=new URL('https://mock.local/'+route),method=options.method||'GET';
+      const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        return response(200,row?[{...row}]:[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
+        if(ledger.has(body.event_id))return response(409,{message:'duplicate'});
+        ledger.set(body.event_id,{...body});return response(201,[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        if(!row)return response(200,[]);
+        Object.assign(row,body);return response(200,[{...row}]);
+      }
+      if(url.pathname==='/rest/v1/checkout_intents'&&method==='GET')return response(200,[{...intent}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_paid_checkout_webhook'&&method==='POST'){
+        finalizeCalls++;assert.equal(body.p_customer_id,customerId);assert.equal(body.p_intent_id,intentId);
+        assert.equal(body.p_provider_order_id,'order_FirstStage01');assert.equal(body.p_provider_payment_id,'pay_FirstStage01');
+        assert.equal(body.p_amount_paise,9900);assert.equal(body.p_payment_proof,'b'.repeat(64));
+        return response(200,orderId);
+      }
+      throw new Error('Unexpected first-stage test Supabase route: '+route);
+    },
+    razorpayApi:async(path)=>{
+      if(path==='orders/order_FirstStage01')return {id:'order_FirstStage01',amount:9900,currency:'INR',notes:{checkout_intent_id:intentId,customer_id:customerId,request_sha256:requestSha}};
+      if(path==='payments/pay_FirstStage01')return {id:'pay_FirstStage01',order_id:'order_FirstStage01',status:'captured',amount:9900,currency:'INR'};
+      throw new Error('Unexpected first-stage Razorpay path: '+path);
+    },
+    paymentProof:(...args)=>{assert.deepEqual(args,[customerId,intentId,'razorpay','order_FirstStage01','pay_FirstStage01',9900,requestSha]);return 'b'.repeat(64);},
+    createCustomerOrderNotification:async()=>{notifications++;return true;},
+    sendTelegramAdminMessage:async()=>true,triggerNotificationWorker:()=>{workerCalls++;},
+    jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  };
+  const makeRequest=()=>({method:'POST',headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},async *[Symbol.asyncIterator](){yield raw;}});
+  const first={};await handleRazorpayWebhook(makeRequest(),first,deps);
+  assert.equal(first.status,200,JSON.stringify(first.body));
+  assert.equal(first.body.processed,true);
+  assert.equal(finalizeCalls,1);
+  assert.equal(notifications,1);
+  assert.equal(workerCalls,1);
+  const duplicate={};await handleRazorpayWebhook(makeRequest(),duplicate,deps);
+  assert.equal(duplicate.body.duplicate,true,JSON.stringify(duplicate.body));
+  assert.equal(finalizeCalls,1);
+});
+
+test('Razorpay payment.captured webhook finalizes Advertising quote payment through its guarded database RPC', async () => {
+  const quoteId='923e4567-e89b-42d3-a456-426614174000';
+  const paymentRowId='a23e4567-e89b-42d3-a456-426614174000';
+  const eventId='evt_advertising_paid_001';
+  const raw=Buffer.from(JSON.stringify({event:'payment.captured',payload:{payment:{entity:{id:'pay_Advertising01',order_id:'order_Advertising01',status:'captured',amount:250000,currency:'INR',created_at:1796470000}}}}));
+  const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  const ledger=new Map();
+  const savedPayment={id:paymentRowId,quote_id:quoteId,status:'created',amount_paise:250000,currency:'INR',provider_order_id:'order_Advertising01',provider_payment_id:null};
+  const quote={id:quoteId,status:'payment_pending',amount_paise:250000,currency:'INR'};
+  let finalizeCalls=0,adminAlerts=0;
+  const deps={
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,serviceRoleAvailable:true,razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async(_token,route,options={})=>{
+      const url=new URL('https://mock.local/'+route),method=options.method||'GET';
+      const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        return response(200,row?[{...row}]:[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
+        if(ledger.has(body.event_id))return response(409,{message:'duplicate'});
+        ledger.set(body.event_id,{...body});return response(201,[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        if(!row)return response(200,[]);
+        Object.assign(row,body);return response(200,[{...row}]);
+      }
+      if(url.pathname==='/rest/v1/advertising_payments'&&method==='GET')return response(200,[{...savedPayment}]);
+      if(url.pathname==='/rest/v1/advertising_quotes'&&method==='GET')return response(200,[{...quote}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_advertising_payment'&&method==='POST'){
+        finalizeCalls++;assert.equal(body.p_quote_id,quoteId);assert.equal(body.p_payment_id,paymentRowId);
+        assert.equal(body.p_provider_order_id,'order_Advertising01');assert.equal(body.p_provider_payment_id,'pay_Advertising01');
+        assert.equal(body.p_amount_paise,250000);assert.equal(body.p_currency,'INR');
+        return response(200,true);
+      }
+      throw new Error('Unexpected advertising test Supabase route: '+route);
+    },
+    razorpayApi:async(path)=>{
+      if(path==='orders/order_Advertising01')return {id:'order_Advertising01',amount:250000,currency:'INR',notes:{advertising_quote_id:quoteId,advertising_payment_id:paymentRowId}};
+      if(path==='payments/pay_Advertising01')return {id:'pay_Advertising01',order_id:'order_Advertising01',status:'captured',amount:250000,currency:'INR'};
+      throw new Error('Unexpected advertising Razorpay path: '+path);
+    },
+    paymentProof:()=>'',createCustomerOrderNotification:async()=>true,
+    sendTelegramAdminMessage:async()=>{adminAlerts++;return true;},triggerNotificationWorker:()=>{},
+    jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  };
+  const request={method:'POST',headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},async *[Symbol.asyncIterator](){yield raw;}};
+  const result={};await handleRazorpayWebhook(request,result,deps);
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(result.body.processed,true);
+  assert.equal(finalizeCalls,1);
+  assert.equal(adminAlerts,1);
+});
