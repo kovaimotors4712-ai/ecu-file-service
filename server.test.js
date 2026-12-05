@@ -1507,7 +1507,7 @@ test('static source contains category field isolation, provider routes, Resend, 
   assert.match(serverSource,/notification_outbox/);
 });
 
-test('software request workflow notifies Admin, confirms paid/delivered deletion, and safely expires untouched requests', () => {
+test('software request workflow notifies Admin, confirms paid/delivered deletion, and permanently expires untouched requests', () => {
   const index = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
   const serverSource = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
@@ -1515,14 +1515,17 @@ test('software request workflow notifies Admin, confirms paid/delivered deletion
   assert.match(index, /return=representation/);
   assert.match(index, /\/api\/customer\/software-request-notification/);
   assert.match(admin, /PAID and\/or DELIVERED/);
+  assert.match(admin, /PERMANENTLY DELETE/);
+  assert.match(admin, /hasUnsettledPaymentLink/);
   assert.match(admin, /rpc\/efsi_admin_delete_customer_request/);
   assert.match(serverSource, /48 \* 60 \* 60 \* 1000/);
   assert.match(serverSource, /software_status=eq\.requested/);
   assert.match(serverSource, /software_payment_link_id=is\.null/);
   assert.match(serverSource, /software_delivery_path=is\.null/);
-  assert.match(migration, /admin_archived_at = COALESCE/);
-  assert.match(migration, /customer_hidden_at = COALESCE/);
-  assert.doesNotMatch(migration, /DELETE FROM public\.forum_customer_requests/i);
+  assert.match(serverSource, /method: 'DELETE'/);
+  assert.match(migration, /DELETE FROM public\.forum_customer_requests/i);
+  assert.match(migration, /awaiting_payment/);
+  assert.doesNotMatch(migration, /admin_archived_at = COALESCE/i);
 });
 
 test('public contact uses Telegram only and retains private support paths', () => {
