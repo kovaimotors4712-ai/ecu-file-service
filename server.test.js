@@ -1239,6 +1239,22 @@ test('prevents switching a checkout that already has a provider order to the oth
   assert.equal(paypal.response.status,410);
 });
 
+test('admin can load revision status history independently of customer notification RLS', async () => {
+  state.notifications.set('REVISION-STATUS-1', {
+    id: 'REVISION-STATUS-1',
+    customer_id: customerId,
+    order_id: '33000000-0000-4000-8000-000000000001',
+    message: 'Revision Requested: Customer revision request received.',
+    created_at: new Date().toISOString()
+  });
+  const result = await call('/api/admin/orders/revision-status', { token: tokens.admin });
+  assert.equal(result.response.status, 200);
+  assert.equal(result.payload.notifications.length, 1);
+  assert.equal(result.payload.notifications[0].message.startsWith('Revision Requested:'), true);
+  const denied = await call('/api/admin/orders/revision-status', { token: tokens.customer });
+  assert.equal(denied.response.status, 403);
+});
+
 test('customer cannot use the admin status endpoint', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
@@ -1307,6 +1323,15 @@ test('file revisions preserve Completed and require a new processed file for eac
   assert.equal(state.orders.get(orderId).status, 'Completed');
   assert.equal([...state.orderFiles.values()].filter(file => file.order_id === orderId && file.kind === 'processed').length, 2);
   assert.ok([...state.notifications.values()].some(item => item.order_id === orderId && /^Updated File Delivered:/.test(item.message)));
+});
+
+test('admin customer dashboard loads for dual-role accounts and revision badges use saved history', () => {
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  assert.ok(auth.includes("if (session?.user?.id) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); loadCustomerNotifications(); subscribeToOrders(); }"));
+  assert.ok(!auth.includes("session?.user?.id && !isAdminAccount()"));
+  assert.ok(admin.includes("adminApi('/api/admin/orders/revision-status')"));
+  assert.ok(admin.includes("escape(displayStatus)+'</span>'"));
 });
 
 test('admin and customer order views choose the newest processed file', () => {
