@@ -1760,7 +1760,7 @@ async function handleAdminVerifySoftwarePayment(request, response) {
     if (String(link?.status||'').toLowerCase() !== 'paid' || Number(link?.amount) !== expected || Number(link?.amount_paid) !== expected) {
       jsonResponse(response, 409, { error: 'Razorpay does not confirm full payment for the quoted amount yet.', paymentStatus:String(link?.status||'unknown') }); return true;
     }
-    const patch = { software_status:'paid', status:'in_review', admin_reply:'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.', updated_at:new Date().toISOString() };
+    const patch = { software_status:'paid', status:'in_review', software_payment_verified_at:new Date().toISOString(), admin_reply:'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.', updated_at:new Date().toISOString() };
     const saved = await supabaseRequest(admin.token, 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,software_status,status,quoted_price_paise', { method:'PATCH', prefer:'return=representation', body:patch, timeoutMs:12000 });
     if (!saved.ok) { jsonResponse(response, 502, { error: 'Payment was verified by Razorpay, but the request status could not be saved. Refresh and retry verification.' }); return true; }
     jsonResponse(response, 200, { verified:true, item:(await saved.json())?.[0]||null });
