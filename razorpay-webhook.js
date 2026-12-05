@@ -277,15 +277,16 @@ async function handleRazorpayWebhook(request, response, deps) {
       return true;
     }
     if (claim.inProgress) {
-      deps.jsonResponse(response, 200, { received: true, processing: true });
+      deps.jsonResponse(response, 503, { received: true, processing: true, retry: true });
       return true;
     }
     claimedEventId = eventId;
     if (eventType === 'payment.captured') await handleCapturedEvent(deps, event);
     else await handlePaymentLinkPaid(deps, event);
-    await patch(deps, 'razorpay_webhook_events', 'event_id=eq.' + encodeURIComponent(eventId), {
+    const finalizedEvent = await patch(deps, 'razorpay_webhook_events', 'event_id=eq.' + encodeURIComponent(eventId), {
       status: 'processed', processed_at: new Date().toISOString(), processing_started_at: null, last_error: null
     });
+    if (!Array.isArray(finalizedEvent) || !finalizedEvent.length) throw new Error('Webhook completion could not be recorded; Razorpay should retry this event.');
     deps.jsonResponse(response, 200, { received: true, processed: true });
   } catch (error) {
     if (claimedEventId) {
