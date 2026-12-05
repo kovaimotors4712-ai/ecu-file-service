@@ -1030,26 +1030,25 @@
         const save=document.createElement('button');save.type='button';save.className='button button-dark';save.textContent='Save reply & status';
         const archive=document.createElement('button');archive.type='button';archive.className='button button-ghost';archive.textContent=row.admin_archived_at?'Restore request':'Archive request';archive.addEventListener('click',async function(){archive.disabled=true;const wasArchived=Boolean(row.admin_archived_at);try{await backend.rest('rpc/efsi_admin_archive_customer_request',{method:'POST',body:{p_request_id:row.id,p_archived:!wasArchived}});const auditOk=await recordAdminAuditEvent(wasArchived?'customer_request_restored':'customer_request_archived',row.id);await loadAdminCustomerRequests();status.textContent=wasArchived?'Request restored to active list.':'Request archived. Customer replies and audit history are retained.';if(!auditOk){status.textContent+=' Activity log entry could not be recorded.';status.classList.add('admin-error');}}catch(error){status.textContent='Archive update failed: '+(error.message||'Please retry.');status.classList.add('admin-error');archive.disabled=false;}});
         const hasPaymentOrDeliveryHistory=['paid','delivered'].includes(String(row.software_status||'').toLowerCase())||Boolean(row.software_payment_verified_at)||Boolean(row.software_delivery_path||row.software_delivery_url||row.software_delivery_name);
-        const removeRequest=document.createElement('button');removeRequest.type='button';removeRequest.className='button button-ghost';removeRequest.textContent='Delete request';removeRequest.style.cssText='border-color:#d8a6a0;color:#8f2b20';
-        removeRequest.title='Remove this request from both Admin and Member active views. Existing payment and delivery records are retained.';
+        const hasUnsettledPaymentLink=String(row.software_status||'').toLowerCase()==='awaiting_payment'&&Boolean(row.software_payment_link_id||row.software_payment_link)&&!hasPaymentOrDeliveryHistory;
+        const removeRequest=document.createElement('button');removeRequest.type='button';removeRequest.className='button button-ghost';removeRequest.textContent='Delete permanently';removeRequest.style.cssText='border-color:#d8a6a0;color:#8f2b20';
+        removeRequest.title=hasUnsettledPaymentLink?'Cancel or let the active Razorpay payment link expire before deleting this request.':'Permanently delete this request and its associated private messages.';
         const deleteRestriction=document.createElement('p');
         deleteRestriction.className='admin-message';
         deleteRestriction.style.cssText='font-size:12px;margin:4px 0;color:#68756f';
-        deleteRestriction.textContent=hasPaymentOrDeliveryHistory?'Paid or delivered requests require an additional confirmation. Payment and delivery history will be retained.':'Delete removes this request from both Admin and Member active views; its record is retained in hidden history.';
+        deleteRestriction.textContent=hasPaymentOrDeliveryHistory?'Paid or delivered request: an extra confirmation is required. Deletion also removes its request and message history.':hasUnsettledPaymentLink?'This request has an active Razorpay payment link. Cancel or let the link expire before deleting the request.':'Permanently deletes this request and its associated private messages.';
         removeRequest.addEventListener('click',async function(){
-          const confirmation=hasPaymentOrDeliveryHistory
-            ?'This software request has been PAID and/or DELIVERED. Confirm that you want to delete it from both Admin and Member views? Payment and delivery history will be retained.'
-            :'Delete this request from both Admin and Member views? The request will be hidden from active lists and retained in history.';
-          if(!window.confirm(confirmation))return;
-          removeRequest.disabled=true;status.classList.remove('admin-error');status.textContent='Deleting customer request…';
+          if(hasUnsettledPaymentLink){alert('This request still has an active Razorpay payment link. Cancel the link or wait until it expires before deleting the request.');return;}
+          if(hasPaymentOrDeliveryHistory&&!window.confirm('This software request has been PAID and/or DELIVERED. Are you sure you want to PERMANENTLY DELETE it? The request, its private messages and the payment/delivery details stored on this request will be removed. Razorpay payment records remain in your Razorpay account.'))return;
+          removeRequest.disabled=true;status.classList.remove('admin-error');status.textContent='Permanently deleting customer request…';
           try{
             await backend.rest('rpc/efsi_admin_delete_customer_request',{method:'POST',body:{p_request_id:row.id}});
             const auditOk=await recordAdminAuditEvent('customer_request_deleted',row.id);
-            await loadAdminCustomerRequests();status.textContent=auditOk?'Request deleted from active Admin and Member views.':'Request hidden from active views, but the activity log entry could not be recorded.';if(!auditOk)status.classList.add('admin-error');
+            await loadAdminCustomerRequests();status.textContent=auditOk?'Customer request permanently deleted.':'Request deleted, but the activity log entry could not be recorded.';if(!auditOk)status.classList.add('admin-error');
           }catch(error){
             const detail=String(error.message||'');
             status.textContent=/PGRST202|function .*efsi_admin_delete_customer_request.*not found|Could not find the function/i.test(detail)
-              ?'The delete service is not available because its database function is missing. The request was not changed; the required migration must be applied safely.'
+              ?'The permanent delete service is not available because its database function is missing. The request was not changed; the required migration must be applied safely.'
               :detail||'Customer request could not be deleted.';
             status.classList.add('admin-error');removeRequest.disabled=false;
           }
