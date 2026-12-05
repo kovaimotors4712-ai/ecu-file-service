@@ -249,7 +249,7 @@
           '<div class="admin-status-row">'+
             '<label for="status-select-'+escape(order.id)+'" style="font:800 9px var(--mono);color:#7f8a84;letter-spacing:0.1em">UPDATE STATUS:</label>'+
             '<select id="status-select-'+escape(order.id)+'" class="order-status-select" onchange="window.handleAdminStatusUpdate(\''+escape(order.id)+'\', this.value)">'+
-              (order.status==='New'&&displayStatus==='New'?'<option value="New" selected disabled>New · initial status</option>':'')+
+              (displayStatus==='New'?'<option value="" selected disabled>Choose next status…</option>':'')+
               statuses.map(function(st){return '<option value="'+st+'" '+(displayStatus===st?'selected':'')+'>'+st+'</option>';}).join('')+
             '</select>'+
             '<button class="button button-ghost" type="button" onclick="window.openAdminMessages(\''+escape(order.id)+'\')">Customer Support Messages</button>'+
