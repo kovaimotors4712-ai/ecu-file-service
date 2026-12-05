@@ -542,11 +542,11 @@
   message.addEventListener('click', event => { if (event.target.closest('.email-verification-back')) showSignIn(''); });
   function showPasswordReset(text = '') { authTabs.hidden = true; form.hidden = true; resetForm.hidden = false; document.querySelector('.auth-reset').hidden = true; accountTitle.textContent = 'Set a new password'; accountIntro.textContent = 'Choose a new password for your customer account.'; message.textContent = text; if (!dialog.open) dialog.showModal(); document.querySelector('#auth-new-password').focus(); }
 
-  document.querySelector('#account-trigger').addEventListener('click', () => { dialog.showModal(); if (session?.user?.id && !isAdminAccount()) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); loadCustomerNotifications(); subscribeToOrders(); } });
+  document.querySelector('#account-trigger').addEventListener('click', () => { dialog.showModal(); if (session?.user?.id) { loadCustomerOrders(); loadPendingCheckouts(); loadCustomerPrivateRequests(); loadCustomerNotifications(); subscribeToOrders(); } });
   function openCustomerMessagesFromHash() {
     if (!['#account-messages','#check-your-messages'].includes(window.location.hash)) return;
     if (!dialog.open) dialog.showModal();
-    if (session?.user?.id && !isAdminAccount()) {
+    if (session?.user?.id) {
       loadCustomerPrivateRequests();
       loadCustomerOrders();
       loadPendingCheckouts();
