@@ -58,7 +58,7 @@ async function finalizeFirstStage(deps, order, payment) {
   const customerId = String(notes.customer_id || '');
   if (!/^[0-9a-f-]{36}$/i.test(intentId) || !/^[0-9a-f-]{36}$/i.test(customerId)) throw new Error('Checkout payment metadata is invalid.');
   const intents = await rows(deps, 'checkout_intents',
-    'select=id,customer_id,status,payment_status,payment_provider,provider_order_id,provider_payment_id,request_sha256,amount_paise,currency,expires_at& id=eq.' + encodeURIComponent(intentId) + '&limit=1');
+    'select=id,customer_id,status,payment_status,payment_provider,provider_order_id,provider_payment_id,request_sha256,amount_paise,currency,expires_at&id=eq.' + encodeURIComponent(intentId) + '&limit=1');
   const intent = intents[0];
   if (!intent || intent.customer_id !== customerId || intent.provider_order_id !== order.id ||
       intent.request_sha256 !== notes.request_sha256 || Number(intent.amount_paise) !== Number(payment.amount) ||
@@ -210,7 +210,7 @@ async function handleRazorpayWebhook(request, response, deps) {
       return true;
     }
     const existing = await rows(deps, 'razorpay_webhook_events',
-      'select=event_id,status&event_id=eq.' + encodeURIComponent(eventId) + '&limit=1');
+      'select=event_id,status,attempts&event_id=eq.' + encodeURIComponent(eventId) + '&limit=1');
     if (existing[0]?.status === 'processed') {
       deps.jsonResponse(response, 200, { received: true, duplicate: true });
       return true;
