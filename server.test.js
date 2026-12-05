@@ -3075,7 +3075,7 @@ test('administrator account retains its own customer dashboard and customer-side
   assert.match(auth, /if \(dashboardNav\) dashboardNav\.hidden = !signedIn;/);
   assert.match(auth, /if \(dashboardPanels\) dashboardPanels\.hidden = !signedIn;/);
   assert.match(auth, /if \(ordersPanel\) ordersPanel\.hidden = !signedIn;/);
-  assert.match(auth, /if \(signedIn\) \{\s*loadCustomerNotifications\(\);\s*subscribeToOrders\(\);/);
+  assert.match(auth, /if \(signedIn\) \{\s*loadCustomerNotifications\(\);\s*(?:if \(!isAdmin\) loadCustomerPrivateRequests\(\);\s*)?subscribeToOrders\(\);/);
   assert.doesNotMatch(auth, /ordersPanel\.hidden = !signedIn \|\| isAdmin/);
 });
 
