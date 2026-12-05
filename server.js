@@ -1007,6 +1007,7 @@ async function handleAdminPaymentStatus(request, response) {
 async function handleAdminCreateSecondStagePaymentLink(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
   let creationLockKey = '';
+  let creationLockAcquired = false;
   try {
     const admin = await requireAdmin(request);
     if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
@@ -1019,6 +1020,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       return true;
     }
     paymentLinkCreationLocks.add(creationLockKey);
+    creationLockAcquired = true;
 
     let amountPaise;
     if (body?.amountRupees !== undefined) {
@@ -1138,7 +1140,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
   } catch (error) {
     jsonResponse(response, error.statusCode || (error.code === 'RAZORPAY_UPSTREAM' ? 502 : 400), { error: error.message || 'Failed to create second-stage Razorpay payment link.' });
   } finally {
-    if (creationLockKey) paymentLinkCreationLocks.delete(creationLockKey);
+    if (creationLockAcquired) paymentLinkCreationLocks.delete(creationLockKey);
   }
   return true;
 }
@@ -1762,6 +1764,7 @@ async function resolveSoftwareRequestProduct(admin, row, requestId) {
 async function handleAdminCreateSoftwarePaymentLink(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
   let creationLockKey = '';
+  let creationLockAcquired = false;
   try {
     const admin = await requireAdmin(request);
     if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
@@ -1776,6 +1779,7 @@ async function handleAdminCreateSoftwarePaymentLink(request, response) {
       return true;
     }
     paymentLinkCreationLocks.add(creationLockKey);
+    creationLockAcquired = true;
     if (!Number.isFinite(rupees) || rupees <= 0 || !Number.isSafeInteger(Math.round(rupees * 100))) { jsonResponse(response, 400, { error: 'Enter a valid price greater than zero.' }); return true; }
     const amountPaise = Math.round(rupees * 100);
     const loaded = await supabaseRequest(admin.token, 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,title,body,request_type,software_product_id,software_status,quoted_price_paise,software_payment_link,software_payment_link_id,user_id,admin_reply&limit=1', { timeoutMs: 12000 });
