@@ -3078,3 +3078,13 @@ test('administrator account retains its own customer dashboard and customer-side
   assert.match(auth, /if \(signedIn\) \{\s*loadCustomerNotifications\(\);\s*subscribeToOrders\(\);/);
   assert.doesNotMatch(auth, /ordersPanel\.hidden = !signedIn \|\| isAdmin/);
 });
+
+
+test('member inbox separates unread private replies from file and software updates', () => {
+  const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(auth, /setCustomerDashboardBadge\('messages'/);
+  assert.match(auth, /setCustomerDashboardBadge\('updates'/);
+  assert.match(auth, /orderMessageGroups/);
+  assert.match(auth, /efsi-private-reply-read-v1/);
+  assert.match(auth, /refreshMemberInboxOnReturn/);
+});
