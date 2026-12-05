@@ -1921,7 +1921,7 @@ test('updated customer and admin scripts use cache-busted recovery assets', () =
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
   assert.match(indexSource, /auth\.js\?v=20261203-member-updates/);
   assert.match(indexSource, /app\.js\?v=20261025-homepage-order/);
-  assert.match(adminSource, /auth\\.js\\?v=20261205-admin-data-guard/);
+  assert.ok(adminSource.includes('auth.js?v=20261205-admin-data-guard'));
 });
 
 test('saved checkout shows immediate payment-check feedback and bounded recovery timeouts', () => {
@@ -2325,7 +2325,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
-  assert.match(adminHtml, /admin\\.js\\?v=20261205-independent-admin-load/);
+  assert.ok(adminHtml.includes('admin.js?v=20261205-independent-admin-load'));
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
