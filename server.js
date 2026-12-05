@@ -1679,7 +1679,35 @@ async function handleRazorpayWebhook(request, response) {
     const loaded = await supabaseRequest(serviceToken(), 'rest/v1/forum_customer_requests?software_payment_link_id=eq.'+encodeURIComponent(linkId)+'&select=id,request_type,software_status,quoted_price_paise,software_payment_link_id&limit=1', { timeoutMs: 12000 });
     if (!loaded.ok) { jsonResponse(response, 502, { error: 'Software payment record could not be loaded.' }); return true; }
     const row = (await loaded.json())?.[0];
-    if (!row || row.request_type !== 'software_requirement') { jsonResponse(response, 200, { received: true, matched: false }); return true; }
+    if (!row || row.request_type !== 'software_requirement') {
+      const notes = link?.notes && typeof link.notes === 'object' ? link.notes : {};
+      const orderId = String(notes.order_id || '');
+      if (notes.type !== 'second_stage' || !/^[0-9a-f-]{36}$/i.test(orderId)) {
+        jsonResponse(response, 200, { received: true, matched: false }); return true;
+      }
+      const orderLoaded = await supabaseRequest(serviceToken(), 'rest/v1/orders?id=eq.'+encodeURIComponent(orderId)+'&select=id,customer_id,payment_status,second_stage_status,second_stage_payment_link,second_stage_amount&limit=1', { timeoutMs: 12000 });
+      if (!orderLoaded.ok) { jsonResponse(response, 502, { error: 'Second-stage order payment record could not be loaded.' }); return true; }
+      const order = (await orderLoaded.json())?.[0];
+      if (!order || String(order.payment_status || '').toUpperCase() !== 'PAID' || !order.second_stage_payment_link || String(link?.short_url || '') !== String(order.second_stage_payment_link)) {
+        jsonResponse(response, 200, { received: true, matched: false }); return true;
+      }
+      if (String(order.second_stage_status || '').toLowerCase() === 'paid') {
+        jsonResponse(response, 200, { received: true, alreadyVerified: true, orderId }); return true;
+      }
+      const expectedAmount = Number(order.second_stage_amount);
+      if (String(link?.status || '').toLowerCase() !== 'paid' || Number(link?.amount) !== expectedAmount || Number(link?.amount_paid) !== expectedAmount || !(expectedAmount > 0)) {
+        jsonResponse(response, 409, { error: 'Razorpay second-stage payment does not match the full quoted amount.' }); return true;
+      }
+      const paidAt = new Date().toISOString();
+      const savedOrder = await supabaseRequest(serviceToken(), 'rest/v1/orders?id=eq.'+encodeURIComponent(orderId), {
+        method: 'PATCH', prefer: 'return=representation',
+        body: { second_stage_status: 'paid', second_stage_paid_at: paidAt },
+        timeoutMs: 12000
+      });
+      if (!savedOrder.ok) { jsonResponse(response, 502, { error: 'Razorpay confirmed the second-stage payment, but the order could not be updated.' }); return true; }
+      await createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been confirmed automatically by Razorpay. Our team will continue processing your order.');
+      jsonResponse(response, 200, { received: true, verified: true, secondStage: true, orderId }); return true;
+    }
     if (['paid','delivered'].includes(String(row.software_status || '').toLowerCase())) { jsonResponse(response, 200, { received: true, alreadyVerified: true }); return true; }
     const expectedAmount = Number(row.quoted_price_paise);
     if (String(link?.status || '').toLowerCase() !== 'paid' || Number(link?.amount) !== expectedAmount || Number(link?.amount_paid) !== expectedAmount || !(expectedAmount > 0)) {
