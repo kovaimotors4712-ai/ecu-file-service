@@ -967,7 +967,7 @@
     status.classList.remove('admin-error');status.textContent='Loading customer requirements…';
     try{
       const archiveFilter=showArchivedCustomerRequests?'not.is.null':'is.null';
-      const rows=await backend.rest(`forum_customer_requests?select=id,user_id,request_type,title,body,status,admin_reply,software_product_id,software_payment_link_id,software_status,quoted_price_paise,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,created_at,updated_at,admin_archived_at&admin_archived_at=${archiveFilter}&order=created_at.desc&limit=200`);
+      const rows=await backend.rest(`forum_customer_requests?select=id,user_id,request_type,title,body,status,admin_reply,software_product_id,software_payment_link_id,software_status,quoted_price_paise,software_payment_link,software_delivery_url,software_delivery_path,software_delivery_name,software_payment_verified_at,created_at,updated_at,admin_archived_at&admin_archived_at=${archiveFilter}&order=created_at.desc&limit=200`);
       adminRequestRows=Array.isArray(rows)?rows:[];list.replaceChildren();softwareList.replaceChildren();
       const generalRows=adminRequestRows.filter(row=>row.request_type!=='software_requirement'&&!row.software_product_id&&row.software_status==null);
       const softwareRows=adminRequestRows.filter(row=>!generalRows.includes(row));
@@ -1029,28 +1029,26 @@
         if(isSoftware){statusSelect.setAttribute('aria-label','Request status (synced from software order status)');statusSelect.disabled=true;statusSelect.title='Automatically follows the software order workflow below.';}
         const save=document.createElement('button');save.type='button';save.className='button button-dark';save.textContent='Save reply & status';
         const archive=document.createElement('button');archive.type='button';archive.className='button button-ghost';archive.textContent=row.admin_archived_at?'Restore request':'Archive request';archive.addEventListener('click',async function(){archive.disabled=true;const wasArchived=Boolean(row.admin_archived_at);try{await backend.rest('rpc/efsi_admin_archive_customer_request',{method:'POST',body:{p_request_id:row.id,p_archived:!wasArchived}});const auditOk=await recordAdminAuditEvent(wasArchived?'customer_request_restored':'customer_request_archived',row.id);await loadAdminCustomerRequests();status.textContent=wasArchived?'Request restored to active list.':'Request archived. Customer replies and audit history are retained.';if(!auditOk){status.textContent+=' Activity log entry could not be recorded.';status.classList.add('admin-error');}}catch(error){status.textContent='Archive update failed: '+(error.message||'Please retry.');status.classList.add('admin-error');archive.disabled=false;}});
-        const canPermanentlyDelete = !['awaiting_payment','paid','delivered'].includes(String(row.software_status||'').toLowerCase())
-          && !row.software_payment_link_id && !row.software_payment_link
-          && !row.software_delivery_path && !row.software_delivery_url && !row.software_delivery_name;
+        const hasPaymentOrDeliveryHistory=['paid','delivered'].includes(String(row.software_status||'').toLowerCase())||Boolean(row.software_payment_verified_at)||Boolean(row.software_delivery_path||row.software_delivery_url||row.software_delivery_name);
+        const hasUnsettledPaymentLink=String(row.software_status||'').toLowerCase()==='awaiting_payment'&&Boolean(row.software_payment_link_id||row.software_payment_link)&&!hasPaymentOrDeliveryHistory;
         const removeRequest=document.createElement('button');removeRequest.type='button';removeRequest.className='button button-ghost';removeRequest.textContent='Delete permanently';removeRequest.style.cssText='border-color:#d8a6a0;color:#8f2b20';
-        removeRequest.disabled=!canPermanentlyDelete;
-        removeRequest.title=canPermanentlyDelete?'Permanently delete this request. This cannot be undone.':'Requests with payment or delivery history must be archived or closed, not deleted.';
+        removeRequest.title=hasUnsettledPaymentLink?'Cancel or let the active Razorpay payment link expire before deleting this request.':'Permanently delete this request and its associated private messages.';
         const deleteRestriction=document.createElement('p');
         deleteRestriction.className='admin-message';
         deleteRestriction.style.cssText='font-size:12px;margin:4px 0;color:#68756f';
-        deleteRestriction.textContent=canPermanentlyDelete?'Permanent deletion is available because this request has no payment or delivery history.':'Permanent deletion is disabled because this request has payment or delivery history. Use Archive request to remove it from the active inbox while retaining its records.';
+        deleteRestriction.textContent=hasPaymentOrDeliveryHistory?'Paid or delivered request: an extra confirmation is required. Deletion also removes its request and message history.':hasUnsettledPaymentLink?'This request has an active Razorpay payment link. Cancel or let the link expire before deleting the request.':'Permanently deletes this request and its associated private messages.';
         removeRequest.addEventListener('click',async function(){
-          if(!canPermanentlyDelete)return;
-          if(!window.confirm('Permanently delete this unpaid customer request? This cannot be undone. Requests with payment or delivery history cannot be deleted.'))return;
-          removeRequest.disabled=true;status.classList.remove('admin-error');status.textContent='Deleting customer request…';
+          if(hasUnsettledPaymentLink){alert('This request still has an active Razorpay payment link. Cancel the link or wait until it expires before deleting the request.');return;}
+          if((!isSoftware||hasPaymentOrDeliveryHistory)&&!window.confirm(hasPaymentOrDeliveryHistory?'This software request has been PAID and/or DELIVERED. Are you sure you want to PERMANENTLY DELETE it? The request, its private messages and the payment/delivery details stored on this request will be removed. Razorpay payment records remain in your Razorpay account.':'Permanently delete this customer request and its associated private messages? This cannot be undone.'))return;
+          removeRequest.disabled=true;status.classList.remove('admin-error');status.textContent='Permanently deleting customer request…';
           try{
             await backend.rest('rpc/efsi_admin_delete_customer_request',{method:'POST',body:{p_request_id:row.id}});
             const auditOk=await recordAdminAuditEvent('customer_request_deleted',row.id);
-            await loadAdminCustomerRequests();status.textContent=auditOk?'Customer request permanently deleted.':'Customer request deleted, but the activity log entry could not be recorded.';if(!auditOk)status.classList.add('admin-error');
+            await loadAdminCustomerRequests();status.textContent=auditOk?'Customer request permanently deleted.':'Request deleted, but the activity log entry could not be recorded.';if(!auditOk)status.classList.add('admin-error');
           }catch(error){
             const detail=String(error.message||'');
             status.textContent=/PGRST202|function .*efsi_admin_delete_customer_request.*not found|Could not find the function/i.test(detail)
-              ?'The delete service is not available because its database function is missing. The request was not deleted; the required migration must be checked and applied safely.'
+              ?'The permanent delete service is not available because its database function is missing. The request was not changed; the required migration must be applied safely.'
               :detail||'Customer request could not be deleted.';
             status.classList.add('admin-error');removeRequest.disabled=false;
           }

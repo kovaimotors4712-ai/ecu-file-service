@@ -1572,6 +1572,7 @@ function triggerCleanupWorker(delay = 2000) {
   cleanupWorkerTimer = setTimeout(async () => {
     cleanupWorkerTimer = null;
     await cleanupExpiredCheckoutIntents().catch(() => {});
+    await cleanupExpiredSoftwareRequests().catch(error => console.error('[software-request-cleanup] Run failed', { message: String(error.message || error).slice(0, 250) }));
     triggerCleanupWorker(60 * 60 * 1000);
   }, delay);
   cleanupWorkerTimer.unref();
@@ -1592,6 +1593,21 @@ function triggerNotificationWorker(delay = 500) {
     await run();
   }, delay);
   notificationWorkerTimer.unref();
+}
+
+async function cleanupExpiredSoftwareRequests() {
+  if (!supabaseServiceRoleKey) return 0;
+  const token = serviceToken();
+  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  const eligible = 'request_type=eq.software_requirement&software_status=eq.requested&status=eq.open&admin_archived_at=is.null&customer_hidden_at=is.null&updated_at=lt.' + encodeURIComponent(cutoff) + '&quoted_price_paise=is.null&software_payment_link_id=is.null&software_payment_link=is.null&software_delivery_path=is.null&software_delivery_url=is.null&software_delivery_name=is.null&software_payment_verified_at=is.null';
+  const removed = await supabaseRequest(token, 'rest/v1/forum_customer_requests?select=id&' + eligible, {
+    method: 'DELETE', prefer: 'return=representation', timeoutMs: 15000
+  });
+  if (!removed.ok) throw new Error('Could not permanently expire stale software requests.');
+  const rows = await removed.json().catch(() => []);
+  const expired = Array.isArray(rows) ? rows.length : 0;
+  if (expired) console.log('[software-request-cleanup] Permanently expired untouched requests', { count: expired });
+  return expired;
 }
 
 async function cleanupExpiredCheckoutIntents() {
@@ -3025,5 +3041,5 @@ if (require.main === module) {
     triggerNotificationWorker(1000);
   });
 } else if (process.env.NODE_ENV === 'test') {
-  module.exports = { createHttpServer, flushNotificationOutbox, cleanupExpiredCheckoutIntents, setTestUpstreamRequest(handler) { if (handler !== null && typeof handler !== 'function') throw new TypeError('Test upstream must be a function or null.'); testUpstreamRequest = handler; } };
+  module.exports = { createHttpServer, flushNotificationOutbox, cleanupExpiredCheckoutIntents, cleanupExpiredSoftwareRequests, setTestUpstreamRequest(handler) { if (handler !== null && typeof handler !== 'function') throw new TypeError('Test upstream must be a function or null.'); testUpstreamRequest = handler; } };
 }
