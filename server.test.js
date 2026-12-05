@@ -1517,6 +1517,7 @@ test('software request workflow notifies Admin, confirms paid/delivered deletion
   assert.match(admin, /PAID and\/or DELIVERED/);
   assert.match(admin, /PERMANENTLY DELETE/);
   assert.match(admin, /hasUnsettledPaymentLink/);
+  assert.match(admin, /!isSoftware\|\|hasPaymentOrDeliveryHistory/);
   assert.match(admin, /rpc\/efsi_admin_delete_customer_request/);
   assert.match(serverSource, /48 \* 60 \* 60 \* 1000/);
   assert.match(serverSource, /software_status=eq\.requested/);
