@@ -2498,7 +2498,7 @@ test('admin accounts load their own customer orders and revision status is shown
   assert.match(customer, /#account-trigger'\)\.addEventListener\('click', \(\) => \{ dialog\.showModal\(\); if \(session\?\.user\?\.id\)/);
   assert.match(customer, /if \(session\?\.user\?\.id\) \{\s*loadCustomerPrivateRequests\(\);\s*loadCustomerOrders\(\);/);
   assert.match(admin, /function getEffectiveOrderStatus\(order\)/);
-  assert.match(admin, /escape\(displayStatus\)\+'<\\/span>/);
+  assert.ok(admin.includes("escape(displayStatus)+'</span>"));
   assert.match(admin, /table:'notifications'/);
   assert.match(admin, /getEffectiveOrderStatus\(order\)!==statusVal/);
 });
