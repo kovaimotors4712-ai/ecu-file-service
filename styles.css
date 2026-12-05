@@ -350,3 +350,107 @@ body { background: var(--paper); color: #172733; }
 
 /* Ensure hidden ECU-only choices stay hidden in the Airbag workflow. */
 .ecu-service-option[hidden]{display:none!important}
+
+
+/* Clear, touch-friendly customer file download actions */
+.customer-order-file-row > button.customer-original-download,
+.customer-order-file-row > button.customer-file-download {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: #176b49;
+  color: #fff;
+  font: 800 12px/1.25 var(--sans);
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.customer-order-file-row > button.customer-original-download:hover,
+.customer-order-file-row > button.customer-file-download:hover {
+  background: #10573a;
+}
+.customer-order-file-row > button:focus-visible,
+.customer-second-payment a:focus-visible {
+  outline: 3px solid #a6c95c;
+  outline-offset: 3px;
+}
+.customer-order-file-row > button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+.customer-order-payment > p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.customer-first-payment {
+  background: #f0f7e9;
+  border-color: #d5e6c8;
+}
+.customer-first-payment .paid,
+.customer-second-payment .paid {
+  font-weight: 900;
+  font-size: 13px;
+}
+.customer-second-payment a.button-dark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+}
+.customer-order-timeline {
+  align-items: center;
+  gap: 6px;
+  font-size: 10px !important;
+  font-weight: 800;
+}
+.customer-order-timeline span.active {
+  color: #176b49 !important;
+}
+.customer-order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.customer-order-actions button {
+  min-height: 42px;
+  padding: 10px 13px;
+  font-size: 11px;
+}
+@media (max-width: 520px) {
+  .customer-order-file-row {
+    padding: 14px;
+    gap: 8px;
+  }
+  .customer-order-file-row > span {
+    font-size: 10px;
+  }
+  .customer-order-file-row > b {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .customer-order-file-row > small {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .customer-order-file-row > button.customer-original-download,
+  .customer-order-file-row > button.customer-file-download,
+  .customer-second-payment a.button-dark {
+    min-height: 52px;
+    font-size: 13px;
+  }
+}
