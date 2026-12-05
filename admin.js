@@ -24,6 +24,7 @@
   let realtimeClient = null;
   let ordersChannel = null;
   let adminUnreadMessages = [];
+  let adminOrderNotifications = [];
 
   function escape(value) {
     return String(value ?? '').replace(/[&<>"']/g, function(c) {
@@ -97,6 +98,7 @@
     statusMessage.classList.remove('admin-error');
     try{
       orders=await backend.rest(`orders?select=id,customer_id,status,admin_archived_at,category,vehicle_brand,vehicle_type,vehicle_model,vehicle_year,ecu_manufacturer,ecu_model,reading_tool,module_details,selected_services,notes,contact_name,contact_phone,contact_email,payment_status,payment_provider,provider_order_id,provider_payment_id,verification_amount_paise,second_stage_amount,second_stage_status,second_stage_paid_at,second_stage_payment_link,created_at,updated_at,order_files!order_files_order_id_fkey(id,kind,original_name,object_path,size_bytes,created_at),order_attachments!order_attachments_order_id_fkey(id,kind,original_name,object_path,mime_type,size_bytes,created_at)&admin_archived_at=${showArchivedOrders?'not.is.null':'is.null'}&order=created_at.desc&limit=500`);
+      adminOrderNotifications=await backend.rest('notifications?select=order_id,message,created_at&order=created_at.desc&limit=500').catch(()=>[]);
       if(!Array.isArray(orders))throw new Error('The orders response was not a list.');
       document.querySelector('#stat-total').textContent = orders.length;
       document.querySelector('#stat-payment-pending').textContent = orders.filter(function(o){return o.status==='Payment Pending'||o.payment_status==='PENDING';}).length;
@@ -202,12 +204,14 @@
 
       const compactTitle=[order.vehicle_year,order.vehicle_brand,order.vehicle_model].filter(Boolean).join(' ')||'Vehicle details unavailable';
       const shortId=String(order.id||'').slice(0,8).toUpperCase();
+      const revisionNotice=(Array.isArray(adminOrderNotifications)?adminOrderNotifications:[]).find(item=>item.order_id===order.id&&/^(Revision Requested|Revision In Progress|Updated File Delivered):/.test(String(item.message||'')));
+      const displayStatus=revisionNotice?.message.match(/^(Revision Requested|Revision In Progress|Updated File Delivered):/)?.[1]||order.status;
       const originalLabel=originalFile?'Original file ready':'Original file missing';
       const resultLabel=processedFile?'Result ready':'Result pending';
       return '<details class="admin-order-detail">'+
         '<summary class="admin-order-summary">'+
           '<span class="admin-order-summary-main"><b>'+escape(compactTitle)+'</b><small>ORDER '+escape(shortId)+' · '+escape(new Date(order.created_at).toLocaleDateString('en-IN'))+'</small></span>'+
-          '<span class="admin-order-summary-meta"><span class="admin-status-badge">'+escape(order.status)+'</span><small>'+escape(originalLabel)+' · '+escape(resultLabel)+'</small></span>'+
+          '<span class="admin-order-summary-meta"><span class="admin-status-badge">'+escape(displayStatus)+'</span><small>'+escape(originalLabel)+' · '+escape(resultLabel)+'</small></span>'+
           '<span class="admin-order-summary-toggle" aria-hidden="true">Open</span>'+
         '</summary>'+
         '<article class="admin-order" data-order-id="'+escape(order.id)+'">'+
@@ -217,7 +221,7 @@
             '<h2>'+escape(order.vehicle_year?(order.vehicle_year+' '):'')+escape(order.vehicle_brand)+' '+escape(order.vehicle_model)+'</h2>'+
             '<time>'+escape(new Date(order.created_at).toLocaleString())+'</time>'+
           '</div>'+
-          '<span class="admin-status-badge">'+escape(order.status)+'</span>'+
+          '<span class="admin-status-badge">'+escape(displayStatus)+'</span>'+
         '</div>'+
         '<div class="admin-order-grid">'+
           '<div><small>CUSTOMER</small><b>'+escape(order.contact_name)+' · '+escape(order.contact_phone)+'<br>'+escape(order.contact_email||'')+'</b></div>'+
@@ -245,8 +249,8 @@
           '<div class="admin-status-row">'+
             '<label for="status-select-'+escape(order.id)+'" style="font:800 9px var(--mono);color:#7f8a84;letter-spacing:0.1em">UPDATE STATUS:</label>'+
             '<select id="status-select-'+escape(order.id)+'" class="order-status-select" onchange="window.handleAdminStatusUpdate(\''+escape(order.id)+'\', this.value)">'+
-              (order.status==='New'?'<option value="New" selected disabled>New · initial status</option>':'')+
-              statuses.map(function(st){return '<option value="'+st+'" '+(order.status===st?'selected':'')+'>'+st+'</option>';}).join('')+
+              (order.status==='New'&&displayStatus==='New'?'<option value="New" selected disabled>New · initial status</option>':'')+
+              statuses.map(function(st){return '<option value="'+st+'" '+(displayStatus===st?'selected':order.status===st?'selected':'')+'>'+st+'</option>';}).join('')+
             '</select>'+
             '<button class="button button-ghost" type="button" onclick="window.openAdminMessages(\''+escape(order.id)+'\')">Customer Support Messages</button>'+
             '<button class="button button-ghost admin-order-archive-action" type="button" data-order-id="'+escape(order.id)+'" data-archived="'+(order.admin_archived_at?'true':'false')+'">'+(order.admin_archived_at?'Restore order':'Archive order')+'</button>'+
