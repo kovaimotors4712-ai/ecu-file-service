@@ -1231,6 +1231,34 @@ test('admin can explicitly set Possible status', async () => {
   assert.equal(statusNotifications.length,1);
 });
 
+test('New is an initial file-order state, not a selectable admin update status', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  assert.ok(adminSource.includes('Choose next status…'));
+  assert.doesNotMatch(adminSource, /New · initial status/);
+  assert.match(adminSource, /const statuses=\['File Review','Processing','Possible','Not Possible','Completed','Cancelled','Payment Pending','Revision Requested','Revision In Progress','Updated File Delivered'\]/);
+});
+
+test('admin file revision workflow publishes clear member-facing statuses and requires a fresh revised file', async () => {
+  const created = await paidRazorpayIntent();
+  const orderId = created.verify.payload.orderId;
+  const requested = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Revision Requested' } });
+  assert.equal(requested.response.status,200);
+  assert.equal(requested.payload.order.status,'File Review');
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&item.message.startsWith('Revision Requested:')));
+  const progress = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Revision In Progress' } });
+  assert.equal(progress.response.status,200);
+  assert.equal(progress.payload.order.status,'Processing');
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&item.message.startsWith('Revision In Progress:')));
+  const objectPath = `${customerId}/${orderId}/processed/revised-result.bin`;
+  state.objects.set(objectPath,'revised');
+  const inserted = await call('/api/supabase/rest/v1/order_files', { method:'POST', token:tokens.admin, body:{ order_id:orderId, owner_id:customerId, kind:'processed', bucket_id:'private-ecu-files', object_path:objectPath, original_name:'revised-result.bin', mime_type:'application/octet-stream', size_bytes:12, uploaded_by:adminId } });
+  assert.equal(inserted.response.status,201);
+  const delivered = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Updated File Delivered' } });
+  assert.equal(delivered.response.status,200);
+  assert.equal(delivered.payload.order.status,'Completed');
+  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&item.message.startsWith('Updated File Delivered:')));
+});
+
 test('admin cannot mark an order Completed before a processed file exists', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
@@ -1763,32 +1791,26 @@ test('comprehensive security regression tests for notifications and order messag
   assert.equal(customerUpdateMsg.response.status, 404);
 });
 
-test('second-stage payment complete flow: admin creates payment link, customer marks paid via admin', async () => {
+test('second-stage payment cannot be marked paid manually; Razorpay webhook is the source of truth', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
-
-  // 1. Admin sets status to 'Possible'
   await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Possible' } });
-
-  // 2. Admin creates second-stage payment link by entering amount in rupees (e.g. ₹150.00 -> 15000 paise via Razorpay Payment Links API)
   const setAmount = await call('/api/admin/orders/second-stage/create-payment-link', { method: 'POST', token: tokens.admin, body: { orderId, amountRupees: 150 } });
   assert.equal(setAmount.response.status, 200);
   assert.equal(setAmount.payload.order.second_stage_amount, 15000);
   assert.equal(setAmount.payload.order.second_stage_payment_link, 'https://rzp.io/i/test123');
 
-  // 3. Admin marks second-stage payment paid (manual verification)
   const markPaid = await call('/api/admin/orders/second-stage/mark-paid', { method: 'POST', token: tokens.admin, body: { orderId } });
-  assert.equal(markPaid.response.status, 200);
-  assert.equal(markPaid.payload.order.second_stage_status, 'paid');
-  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&/second-stage payment has been confirmed/i.test(item.message)));
-
-  // 4. Check database order: second stage paid, original ₹99 payment fields untouched
+  assert.equal(markPaid.response.status, 410);
   const orderRecord = state.orders.get(orderId);
-  assert.equal(orderRecord.second_stage_status, 'paid');
-  assert.ok(orderRecord.second_stage_paid_at);
-
-  // Original ₹99 payment fields check
+  assert.equal(orderRecord.second_stage_status, 'pending');
+  assert.equal(orderRecord.second_stage_paid_at, null);
   assert.equal(orderRecord.payment_status, 'PAID');
+
+  const serverSource = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(serverSource, /notes\.type !== 'second_stage'/);
+  assert.match(serverSource, /String\(link\?\.short_url \|\| ''\) !== String\(order\.second_stage_payment_link\)/);
+  assert.match(serverSource, /Number\(link\?\.amount_paid\) !== expectedAmount/);
 });
 
 test('second-stage backend calls Razorpay Payment Links API and persists returned short_url', async () => {
@@ -2246,13 +2268,20 @@ test('customer software requests appear in the same order timeline as file reque
   assert.match(customerSource, /visibleRows=Array\.isArray\(rows\)\?rows\.filter\(item=>item\.request_type!=='software_requirement'\):rows/);
 });
 
+test('customer software request query selects the delivery URL exactly once', () => {
+  const customer = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  const query = customer.match(/rest\(`forum_customer_requests\?select=([^`]+)/);
+  assert.ok(query, 'private request query should exist');
+  assert.equal((query[1].match(/(?:^|,)software_delivery_url(?=,|$)/g) || []).length, 1);
+});
+
 test('software requests expose an explicit pay and verified-download workflow', () => {
   const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
   const customer = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
   const grants = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261024_grant_site_announcement_delete_service_role.sql'), 'utf8');
   assert.match(admin, /Add the payment link before this status/);
   assert.match(admin, /Mark the request Paid only after verifying payment/);
-  assert.match(admin, /Upload a private software file before marking Delivered/);
+  assert.match(admin, /Upload a private software file or add an HTTPS download link before marking Delivered/);
   assert.match(admin, /patch\.status=softwareStatus\.value==='awaiting_payment'\?'waiting_for_customer'/);
   assert.match(customer, /Payment required/);
   assert.match(customer, /Payment verified/);
@@ -2374,7 +2403,8 @@ test('private software delivery requires customer ownership and a delivered file
   assert.match(serverSource, /storage\/v1\/object\/sign\/private-ecu-files/);
   assert.match(serverSource, /url\.pathname === '\/api\/customer\/software-download'/);
   assert.match(adminSource, /Upload private software file/);
-  assert.match(adminSource, /software_delivery_path:objectPath/);
+  assert.match(serverSource, /software_delivery_path: objectPath/);
+  assert.match(serverSource, /api\/admin\/software-requests\/upload-file/);
   assert.match(customerSource, /api\/customer\/software-download/);
   assert.match(customerSource, /Download your file/);
   assert.match(migrationSource, /software_delivery_path text/);
@@ -2583,7 +2613,7 @@ test('admin dashboard separates software orders and identifies the requesting me
   assert.match(admin, /id="admin-software-orders-list"/);
   assert.match(admin, /memberUsers\.find\(user=>user\.id===row\.user_id\)/);
   assert.match(admin, /Customer: /);
-  assert.match(admin, /Manage quote, payment & delivery/);
+  assert.match(admin, /Manage software order/);
   assert.match(admin, /softwareRows\.sort\(\(a,b\)=>new Date\(b\.created_at/);
   assert.ok(admin.includes('order=created_at.desc&limit=200'));
   assert.match(admin, /key:'messages',title:'Customer Messages'/);
