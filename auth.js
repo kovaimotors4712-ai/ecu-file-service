@@ -151,6 +151,7 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `customer_id=eq.${customerId}` }, () => { loadCustomerOrders(); loadCustomerNotifications(); })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `customer_id=eq.${customerId}` }, () => loadCustomerNotifications())
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `customer_id=eq.${customerId}` }, () => loadCustomerNotifications())
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forum_customer_requests', filter: `user_id=eq.${customerId}` }, () => { loadCustomerPrivateRequests(); loadCustomerNotifications(); })
         .subscribe((status, error) => {
           if (status === 'SUBSCRIBED') loadCustomerNotifications();
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Order realtime unavailable', error);
@@ -446,7 +447,7 @@
         const reply=item.admin_reply?`<div class="customer-private-request-reply"><strong>TEAM MESSAGE</strong><p>${escapeHtml(item.admin_reply)}</p></div>`:'';
         const canCancel=['requested','in_review','quoted'].includes(rawStatus)&&!item.software_payment_link;
         const cancelAction=canCancel?`<button type="button" class="customer-software-cancel" data-request-id="${escapeHtml(item.id)}">Cancel request</button>`:'';
-        return `<details class="customer-order-card customer-order-collapsible customer-software-order-card" data-software-request-id="${escapeHtml(item.id)}"><summary class="customer-order-top"><b>Software Request: ${escapeHtml(item.title||'Software')}</b><span>${escapeHtml(labels[rawStatus]||'Request received')} <span aria-hidden="true">＋</span></span></summary><div class="customer-order-body"><p><strong>Request:</strong> ${escapeHtml(item.title||'Software request')}</p><p>${escapeHtml(item.body||'')}</p><p><strong>Submitted:</strong> ${new Date(item.created_at).toLocaleDateString()}</p>${timeline}<p>${escapeHtml(messages[rawStatus]||messages.requested)}</p>${price}${reply}${payment}${download}${item.updated_at?`<small>Last updated ${new Date(item.updated_at).toLocaleString()}</small>`:''}</div><div class="customer-order-actions">${cancelAction}<button type="button" class="customer-messages-open customer-software-messages-open" data-order-id="${escapeHtml(item.id)}" data-software-request="true">Messages</button><button type="button" class="customer-software-hide" data-request-id="${escapeHtml(item.id)}" data-hidden="${item.customer_hidden_at?'true':'false'}">${item.customer_hidden_at?'Restore to history':'Hide from history'}</button></div></details>`;
+        return `<details class="customer-order-card customer-order-collapsible customer-software-order-card" data-software-request-id="${escapeHtml(item.id)}"><summary class="customer-order-top"><b>Software Request: ${escapeHtml(item.title||'Software')}</b><span>${escapeHtml(labels[rawStatus]||'Request received')} <span aria-hidden="true">＋</span></span></summary><div class="customer-order-body"><p><strong>Request:</strong> ${escapeHtml(item.title||'Software request')}</p><p>${escapeHtml(item.body||'')}</p><p><strong>Submitted:</strong> ${new Date(item.created_at).toLocaleDateString()}</p>${timeline}<p>${escapeHtml(messages[rawStatus]||messages.requested)}</p>${price}${reply}${payment}${download}${item.updated_at?`<small>Last updated ${new Date(item.updated_at).toLocaleString()}</small>`:''}</div><div class="customer-order-actions">${cancelAction}<button type="button" class="customer-messages-open customer-software-messages-open" data-order-id="${escapeHtml(item.id)}" data-software-request="true">View team reply</button><button type="button" class="customer-software-hide" data-request-id="${escapeHtml(item.id)}" data-hidden="${item.customer_hidden_at?'true':'false'}">${item.customer_hidden_at?'Restore to history':'Hide from history'}</button></div></details>`;
       });
       list.innerHTML = [...fileCards,...softwareCards].join('');
     } catch (error) { if (requestId === ordersRequest) list.textContent = `Your order history could not be loaded. ${error.message || 'Retry.'}`; }
@@ -792,7 +793,7 @@
     dialog.className = 'account-dialog';
     dialog.innerHTML = `<div class="messages-dialog" style="padding:20px;max-width:500px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px">
-        <h3 style="margin:0;font-size:16px">Software Request Messages</h3>
+        <h3 style="margin:0;font-size:16px">Request Details &amp; Team Reply</h3>
         <button type="button" class="dialog-close-btn" style="padding:4px 8px">Close</button>
       </div>
       <div class="messages-list" style="max-height:300px;overflow-y:auto;border:1px solid var(--line);padding:10px;margin-bottom:15px;background:#fcfdfb;display:grid;gap:8px">Loading...</div>
