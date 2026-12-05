@@ -201,8 +201,17 @@ async function handlePaymentLinkPaid(deps, event) {
     if (!row || row.request_type !== 'software_requirement' || row.software_payment_link_id !== linkId ||
         Number(row.quoted_price_paise) !== Number(link.amount)) throw new Error('Payment Link does not match the saved software request.');
     const currentStatus = String(row.software_status || '').toLowerCase();
-    if (['paid', 'delivered'].includes(currentStatus)) return;
-    if (currentStatus !== 'awaiting_payment') throw new Error('Software request is not awaiting payment.');
+    if (!['awaiting_payment', 'paid', 'delivered'].includes(currentStatus)) throw new Error('Software request is not awaiting payment.');
+    if (currentStatus === 'paid' || currentStatus === 'delivered') {
+      if (!row.software_payment_verified_at || !row.software_razorpay_payment_id) {
+        await patch(deps, 'forum_customer_requests', 'id=eq.' + encodeURIComponent(row.id) + '&software_payment_link_id=eq.' + encodeURIComponent(linkId), {
+          software_payment_verified_at: row.software_payment_verified_at || new Date().toISOString(),
+          software_razorpay_payment_id: row.software_razorpay_payment_id || paymentId,
+          updated_at: new Date().toISOString()
+        });
+      }
+      return;
+    }
     const saved = await patch(deps, 'forum_customer_requests', 'id=eq.' + encodeURIComponent(row.id) + '&software_status=eq.awaiting_payment&software_payment_link_id=eq.' + encodeURIComponent(linkId), {
       software_status: 'paid', status: 'in_review', software_payment_verified_at: new Date().toISOString(),
       software_razorpay_payment_id: paymentId, admin_reply: 'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.',
