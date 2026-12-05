@@ -826,6 +826,23 @@ async function handleAdminProcessedFileNotification(request, response) {
   return true;
 }
 
+async function handleAdminRevisionStatus(request, response) {
+  if (request.method !== 'GET') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  try {
+    const admin = await requireAdmin(request);
+    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
+    if (!supabaseServiceRoleKey) { jsonResponse(response, 503, { error: 'Revision status history is temporarily unavailable.' }); return true; }
+    const result = await supabaseRequest(serviceToken(), 'rest/v1/notifications?select=order_id,message,created_at&order=created_at.desc&limit=500', { timeoutMs: 15000 });
+    if (!result.ok) { jsonResponse(response, 502, { error: 'Revision status history could not be loaded.' }); return true; }
+    const rows = await result.json();
+    const notifications = (Array.isArray(rows) ? rows : []).filter(item => /^(Revision Requested|Revision In Progress|Updated File Delivered):/.test(String(item.message || '')));
+    jsonResponse(response, 200, { notifications });
+  } catch (error) {
+    jsonResponse(response, error.statusCode || 500, { error: 'Revision status history could not be loaded.' });
+  }
+  return true;
+}
+
 async function handleAdminStatus(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
   try {
@@ -2782,6 +2799,7 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/admin/orders/processed-file-notification') return handleAdminProcessedFileNotification(request, response);
   if (url.pathname === '/api/admin/orders/processed-file' && request.method === 'DELETE') return handleAdminDeleteProcessedFile(request, response);
   if (url.pathname === '/api/admin/orders/messages/manage' && ['PATCH', 'DELETE'].includes(request.method)) return handleAdminManageMessage(request, response);
+  if (url.pathname === '/api/admin/orders/revision-status') return handleAdminRevisionStatus(request, response);
   if (url.pathname === '/api/admin/orders/status') return handleAdminStatus(request, response);
   if (url.pathname === '/api/admin/payment-status') return handleAdminPaymentStatus(request, response);
   if (url.pathname === '/api/admin/orders/second-stage-amount' || url.pathname === '/api/admin/orders/set-second-stage' || url.pathname === '/api/admin/orders/second-stage/create-payment-link') return handleAdminCreateSecondStagePaymentLink(request, response);
