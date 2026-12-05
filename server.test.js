@@ -1921,7 +1921,7 @@ test('updated customer and admin scripts use cache-busted recovery assets', () =
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
   assert.match(indexSource, /auth\.js\?v=20261203-member-updates/);
   assert.match(indexSource, /app\.js\?v=20261025-homepage-order/);
-  assert.match(adminSource, /auth\.js\?v=20261203-member-updates-admin/);
+  assert.ok(adminSource.includes('auth.js?v=20261205-admin-data-guard'));
 });
 
 test('saved checkout shows immediate payment-check feedback and bounded recovery timeouts', () => {
@@ -2325,7 +2325,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
-  assert.match(adminHtml, /admin\.js\?v=20261203-member-updates/);
+  assert.ok(adminHtml.includes('admin.js?v=20261205-independent-admin-load'));
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
@@ -2576,6 +2576,22 @@ test('forum and airbag public pages include home-to-page breadcrumb structured d
 
 
 
+
+test('malformed request targets return 400 instead of restarting the server', () => {
+  const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(server, /let requestUrl;\s*try\s*\{\s*requestUrl = new URL\(request\.url, 'http:\/\/localhost'\);\s*\} catch \{\s*response\.writeHead\(400, \{ 'Cache-Control': 'no-store' \}\)\.end\('Bad request'\);\s*return;/);
+});
+
+test('admin dashboard validates its access token and loads sections independently', () => {
+  const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
+  assert.match(admin, /const accessToken = await backend\.getAccessToken\(\);/);
+  assert.match(admin, /administrator session could not be refreshed/i);
+  assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
+  assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
+  assert.match(html, /auth\.js\?v=20261205-admin-data-guard/);
+  assert.match(html, /admin\.js\?v=20261205-independent-admin-load/);
+});
 
 test('admin dashboard separates software orders and identifies the requesting member', () => {
   const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');

@@ -2752,7 +2752,13 @@ function createHttpServer() {
     response.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
     // Enable HSTS for the HTTPS site without imposing a policy on future subdomains.
     response.setHeader('Strict-Transport-Security', 'max-age=31536000');
-    const requestUrl = new URL(request.url, 'http://localhost');
+    let requestUrl;
+    try {
+      requestUrl = new URL(request.url, 'http://localhost');
+    } catch {
+      response.writeHead(400, { 'Cache-Control': 'no-store' }).end('Bad request');
+      return;
+    }
     // Consolidate the duplicate homepage URL onto the canonical root URL.
     if (requestUrl.pathname === '/index.html' && (request.method === 'GET' || request.method === 'HEAD')) {
       response.writeHead(301, { Location: `/${requestUrl.search}`, 'Cache-Control': 'public, max-age=86400' }).end();
