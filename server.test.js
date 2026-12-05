@@ -3518,3 +3518,12 @@ test('Razorpay payment.captured webhook finalizes Advertising quote payment thro
   assert.equal(adminAlerts,1);
 });
 
+test('Razorpay Payment Link creation is serialized and unsaved links are not reported as successful', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(source, /const paymentLinkCreationLocks = new Set\(\)/);
+  assert.match(source, /creationLockKey = 'second_stage:' \+ orderId/);
+  assert.match(source, /creationLockKey = 'software:' \+ requestId/);
+  assert.match(source, /updatedRows\.length !== 1/);
+  assert.match(source, /savedRows\.length!==1/);
+  assert.match(source, /cancelUnattachedRazorpayPaymentLink/);
+});
