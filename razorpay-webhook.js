@@ -115,6 +115,7 @@ async function finalizeAdvertising(deps, order, payment) {
     timeoutMs: 15000
   });
   if (!result.ok || (await result.json().catch(() => false)) !== true) throw new Error('Verified advertising payment could not be finalized.');
+  if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Advertising payment verified by Razorpay for quote ' + quote.id + ' (' + (Number(payment.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
 }
 
 async function handleCapturedEvent(deps, event) {
@@ -159,11 +160,13 @@ async function handlePaymentLinkPaid(deps, event) {
     if (!order || order.second_stage_payment_link_id !== linkId ||
         order.status !== 'Possible' || String(order.payment_status).toUpperCase() !== 'PAID' ||
         Number(order.second_stage_amount) !== Number(link.amount)) throw new Error('Payment Link does not match the saved second-stage order.');
-    if (order.second_stage_status !== 'paid') {
-      await patch(deps, 'orders', 'id=eq.' + encodeURIComponent(orderId), {
-        second_stage_status: 'paid', second_stage_paid_at: new Date().toISOString(),
-        second_stage_razorpay_payment_id: paymentId
-      });
+    if (order.second_stage_status === 'paid') return;
+    if (order.second_stage_status !== 'pending') throw new Error('Second-stage payment is not awaiting payment for this order.');
+    const saved = await patch(deps, 'orders', 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible&second_stage_status=eq.pending&second_stage_payment_link_id=eq.' + encodeURIComponent(linkId), {
+      second_stage_status: 'paid', second_stage_paid_at: new Date().toISOString(),
+      second_stage_razorpay_payment_id: paymentId
+    });
+    if (Array.isArray(saved) && saved.length) {
       await deps.createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been received and verified. Our team will continue processing your order.');
       if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Second-stage payment verified by Razorpay for order ' + orderId + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
     }
@@ -175,20 +178,21 @@ async function handlePaymentLinkPaid(deps, event) {
     const row = found[0];
     if (!row || row.request_type !== 'software_requirement' || row.software_payment_link_id !== linkId ||
         Number(row.quoted_price_paise) !== Number(link.amount)) throw new Error('Payment Link does not match the saved software request.');
-    if (!['paid', 'delivered'].includes(String(row.software_status || '').toLowerCase())) {
-      await patch(deps, 'forum_customer_requests', 'id=eq.' + encodeURIComponent(row.id), {
-        software_status: 'paid', status: 'in_review',
-        admin_reply: 'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.',
-        updated_at: new Date().toISOString()
-      });
-      if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Software payment verified by Razorpay for request ' + row.id + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
-    }
+    const currentStatus = String(row.software_status || '').toLowerCase();
+    if (['paid', 'delivered'].includes(currentStatus)) return;
+    if (currentStatus !== 'awaiting_payment') throw new Error('Software request is not awaiting payment.');
+    const saved = await patch(deps, 'forum_customer_requests', 'id=eq.' + encodeURIComponent(row.id) + '&software_status=eq.awaiting_payment&software_payment_link_id=eq.' + encodeURIComponent(linkId), {
+      software_status: 'paid', status: 'in_review',
+      admin_reply: 'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.',
+      updated_at: new Date().toISOString()
+    });
+    if (Array.isArray(saved) && saved.length && deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Software payment verified by Razorpay for request ' + row.id + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
     return;
   }
 }
 
 async function claimWebhookEvent(deps, eventId, eventType) {
-  const query = 'select=event_id,status,attempts,processing_started_at&event_id=eq.' + encodeURIComponent(eventId) + '&limit=1';
+  const query = 'select=event_id,event_type,status,attempts,processing_started_at&event_id=eq.' + encodeURIComponent(eventId) + '&limit=1';
   const existing = (await rows(deps, 'razorpay_webhook_events', query))[0];
   const now = new Date();
   if (!existing) {
@@ -208,6 +212,7 @@ async function claimWebhookEvent(deps, eventId, eventType) {
 }
 
 async function claimExistingWebhookEvent(deps, existing, eventId) {
+  if (existing.event_type !== undefined && existing.event_type !== null && !['payment.captured','payment_link.paid'].includes(existing.event_type)) throw new Error('Webhook event reference conflicts with an existing event.');
   if (existing.status === 'processed') return { duplicate: true };
   const startedAt = Date.parse(existing.processing_started_at || '');
   const stale = existing.status === 'processing' && Number.isFinite(startedAt) && Date.now() - startedAt > 5 * 60 * 1000;
