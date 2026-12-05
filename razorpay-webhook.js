@@ -206,13 +206,13 @@ async function claimWebhookEvent(deps, eventId, eventType) {
     if (inserted.status !== 409) throw new Error('Webhook event could not be recorded.');
     const raced = (await rows(deps, 'razorpay_webhook_events', query))[0];
     if (!raced) throw new Error('Webhook event claim could not be confirmed.');
-    return claimExistingWebhookEvent(deps, raced, eventId);
+    return claimExistingWebhookEvent(deps, raced, eventId, eventType);
   }
-  return claimExistingWebhookEvent(deps, existing, eventId);
+  return claimExistingWebhookEvent(deps, existing, eventId, eventType);
 }
 
-async function claimExistingWebhookEvent(deps, existing, eventId) {
-  if (existing.event_type !== undefined && existing.event_type !== null && !['payment.captured','payment_link.paid'].includes(existing.event_type)) throw new Error('Webhook event reference conflicts with an existing event.');
+async function claimExistingWebhookEvent(deps, existing, eventId, eventType) {
+  if (existing.event_type && existing.event_type !== eventType) throw new Error('Webhook event reference conflicts with an existing event.');
   if (existing.status === 'processed') return { duplicate: true };
   const startedAt = Date.parse(existing.processing_started_at || '');
   const stale = existing.status === 'processing' && Number.isFinite(startedAt) && Date.now() - startedAt > 5 * 60 * 1000;
