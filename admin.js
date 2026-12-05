@@ -245,7 +245,7 @@
         '<div class="admin-files-box">'+
           (photoRows?'<div class="admin-airbag-photos"><small style="display:block;font:800 9px var(--mono);letter-spacing:.1em;color:#7f8a84;margin-bottom:10px">CUSTOMER AIRBAG PHOTOS</small>'+photoRows+'</div>':'')+
           (originalFile?('<div class="admin-file-row"><div class="admin-file-info"><span>ORIGINAL FILE</span><b>'+escape(originalFile.original_name)+' ('+Math.round((originalFile.size_bytes||0)/1024)+' KB)</b></div><div class="admin-file-actions"><button class="button button-ghost" type="button" data-admin-download="true" data-object-path="'+escape(originalFile.object_path)+'" data-file-name="'+escape(originalFile.original_name)+'">Download Original</button></div></div>'):'<div style="font-size:11px;color:#7f8a84">Original file record missing.</div>')+
-          (processedFile?('<div class="admin-file-row" style="background:#f4f8ec"><div class="admin-file-info"><span>PROCESSED RESULT</span><b>'+escape(processedFile.original_name)+' ('+Math.round((processedFile.size_bytes||0)/1024)+' KB)</b></div><div class="admin-file-actions"><button class="button button-ghost" type="button" data-admin-download="true" data-object-path="'+escape(processedFile.object_path)+'" data-file-name="'+escape(processedFile.original_name)+'">Download Result</button></div></div>'):'<div style="font-size:11px;color:#a87a2a">Processed result not uploaded yet.</div>')+
+          (processedFile?('<div class="admin-file-row" style="background:#f4f8ec"><div class="admin-file-info"><span>PROCESSED RESULT</span><b>'+escape(processedFile.original_name)+' ('+Math.round((processedFile.size_bytes||0)/1024)+' KB)</b></div><div class="admin-file-actions"><button class="button button-ghost" type="button" data-admin-download="true" data-object-path="'+escape(processedFile.object_path)+'" data-file-name="'+escape(processedFile.original_name)+'">Download Result</button><button class="button button-ghost" type="button" data-admin-delete-processed="true" data-order-id="'+escape(order.id)+'" data-file-id="'+escape(processedFile.id)+'">Delete Result</button></div></div>'):'<div style="font-size:11px;color:#a87a2a">Processed result not uploaded yet.</div>')+
           '<div class="admin-upload-wrap">'+
             '<input type="file" id="upload-input-'+escape(order.id)+'">'+
             '<button class="button button-dark" type="button" onclick="window.handleAdminUpload(\''+escape(order.id)+'\')">'+(files.some(function(f){return f.kind==='processed';})?'Upload Revised Result':'Upload Processed Result')+'</button>'+
@@ -312,6 +312,16 @@
       archiveButton.disabled=true;
       try{await backend.rest('rpc/efsi_admin_archive_order',{method:'POST',body:{p_order_id:orderId,p_archived:!wasArchived}});await loadOrders();document.querySelector('#orders-message').textContent=wasArchived?'Order restored to active list.':'Order removed from active list. Payment and file records are retained.';}
       catch(error){document.querySelector('#orders-message').textContent='Archive update failed: '+(error.message||'Please retry.');document.querySelector('#orders-message').classList.add('admin-error');archiveButton.disabled=false;}
+      return;
+    }
+    const deleteFileButton=event.target.closest('button[data-admin-delete-processed]');
+    if(deleteFileButton){
+      const orderId=deleteFileButton.dataset.orderId;
+      const fileId=deleteFileButton.dataset.fileId;
+      if(!orderId||!fileId||!window.confirm('Permanently delete this processed result? Customers will no longer be able to download this version.'))return;
+      deleteFileButton.disabled=true;
+      try{await adminApi('/api/admin/orders/processed-file',{method:'DELETE',body:JSON.stringify({orderId,fileId})});await loadOrders();document.querySelector('#orders-message').textContent='Processed result deleted from private storage and order records.';}
+      catch(error){document.querySelector('#orders-message').textContent='Delete failed: '+error.message;document.querySelector('#orders-message').classList.add('admin-error');deleteFileButton.disabled=false;}
       return;
     }
     const button=event.target.closest('button[data-admin-download]');
@@ -1477,6 +1487,7 @@
     dialog.querySelector('.dialog-close-btn').addEventListener('click', () => dialog.close());
     const list = dialog.querySelector('.messages-list');
     const form = dialog.querySelector('.message-reply-form');
+    let latestMessages = [];
 
     async function loadMessages() {
       try {
@@ -1484,19 +1495,45 @@
         const res = await fetch(`/api/admin/orders/messages?orderId=${encodeURIComponent(orderId)}`, { headers: { Authorization: `Bearer ${token}` } });
         const result = await res.json();
         if (!res.ok) throw new Error(result?.error || 'Failed to load messages.');
-        list.innerHTML = result.messages.length ? result.messages.map(m => `
+        latestMessages = Array.isArray(result.messages) ? result.messages : [];
+        list.innerHTML = latestMessages.length ? latestMessages.map(m => `
           <div style="padding:8px 12px;border-radius:6px;background:${m.sender_type==='admin'?'#eef3ec':'#f1f5f9'};font-size:12px">
             <div style="display:flex;justify-content:space-between;margin-bottom:4px;font:750 10px var(--mono);color:#55605b">
               <span>${m.sender_type==='admin'?'YOU (ADMIN)':'CUSTOMER'}</span>
               <span>${new Date(m.created_at).toLocaleString()}</span>
             </div>
             <div style="white-space:pre-wrap;word-break:break-word">${escape(m.message)}</div>
+            ${m.sender_type==='admin' ? '<div style="display:flex;gap:6px;margin-top:8px"><button type="button" class="button button-ghost" data-admin-edit-message="'+escape(m.id)+'">Edit</button><button type="button" class="button button-ghost" data-admin-delete-message="'+escape(m.id)+'">Delete</button></div>' : ''}
           </div>
         `).join('') : '<p>No messages yet.</p>';
         list.scrollTop = list.scrollHeight;
         await refreshAdminMessageNotifications();
       } catch (e) { list.innerHTML = `<p style="color:red">${escape(e.message)}</p>`; }
     }
+
+    list.addEventListener('click', async event => {
+      const editButton=event.target.closest('button[data-admin-edit-message]');
+      const deleteButton=event.target.closest('button[data-admin-delete-message]');
+      const target=editButton||deleteButton;
+      if(!target)return;
+      const messageId=target.dataset.adminEditMessage||target.dataset.adminDeleteMessage;
+      const existing=latestMessages.find(item=>String(item.id)===String(messageId)&&item.sender_type==='admin');
+      if(!existing)return;
+      try{
+        if(editButton){
+          const revised=window.prompt('Edit the message sent to the customer:',existing.message);
+          if(revised===null)return;
+          if(!revised.trim())throw new Error('Message cannot be empty.');
+          target.disabled=true;
+          await adminApi('/api/admin/orders/messages/manage',{method:'PATCH',body:JSON.stringify({orderId,messageId,message:revised})});
+        }else{
+          if(!window.confirm('Delete this message from the customer conversation?'))return;
+          target.disabled=true;
+          await adminApi('/api/admin/orders/messages/manage',{method:'DELETE',body:JSON.stringify({orderId,messageId})});
+        }
+        await loadMessages();
+      }catch(error){window.alert(error.message);target.disabled=false;}
+    });
 
     loadMessages();
 

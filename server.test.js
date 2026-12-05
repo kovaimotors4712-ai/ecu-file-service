@@ -401,6 +401,14 @@ const upstream = async (urlValue, options = {}) => {
       state.orderFiles.set(id, { ...body, id, created_at: new Date().toISOString() });
       return response(201, [{ ...state.orderFiles.get(id) }]);
     }
+    if (method === 'DELETE') {
+      if (user.role !== 'service' && user.role !== 'admin') return response(403, { message: 'File delete blocked.' });
+      const id = url.searchParams.get('id')?.replace(/^eq\./, '');
+      const orderId = url.searchParams.get('order_id')?.replace(/^eq\./, '');
+      const rows = [...state.orderFiles.values()].filter(row => row.id === id && row.order_id === orderId && row.kind === 'processed');
+      rows.forEach(row => state.orderFiles.delete(row.id));
+      return response(200, rows);
+    }
   }
 
   if (url.pathname === '/rest/v1/order_messages') {
@@ -430,11 +438,22 @@ const upstream = async (urlValue, options = {}) => {
     if (method === 'PATCH') {
       const idFilter = url.searchParams.get('id');
       const body = JSON.parse(options.body);
-      const ids = idFilter?.startsWith('in.(') ? idFilter.slice(4, -1).split(',') : [];
+      const ids = idFilter?.startsWith('in.(') ? idFilter.slice(4, -1).split(',') : idFilter?.startsWith('eq.') ? [idFilter.slice(3)] : [];
+      const rows=[];
       for (const [id, msg] of state.orderMessages.entries()) {
-        if (ids.includes(id)) Object.assign(msg, body);
+        if (ids.includes(id)) { Object.assign(msg, body); rows.push({ ...msg }); }
       }
-      return response(200, []);
+      return response(200, rows);
+    }
+    if (method === 'DELETE') {
+      if (user.role !== 'service' && user.role !== 'admin') return response(403, { message: 'Message delete blocked.' });
+      const id = url.searchParams.get('id')?.replace(/^eq\./, '');
+      const orderId = url.searchParams.get('order_id')?.replace(/^eq\./, '');
+      const sender = url.searchParams.get('sender_type')?.replace(/^eq\./, '');
+      const row = state.orderMessages.get(id);
+      if (!row || row.order_id !== orderId || row.sender_type !== sender || sender !== 'admin') return response(200, []);
+      state.orderMessages.delete(id);
+      return response(200, [{ ...row }]);
     }
   }
 
@@ -549,6 +568,12 @@ const upstream = async (urlValue, options = {}) => {
     order.second_stage_razorpay_payment_id = body.p_razorpay_payment_id;
     order.second_stage_paid_at = new Date().toISOString();
     return response(200, { success: true, status: 'PAID', orderId: body.p_order_id });
+  }
+
+  if (url.pathname === '/storage/v1/object/private-ecu-files' && method === 'DELETE') {
+    const body = JSON.parse(options.body || '{}');
+    for (const prefix of body.prefixes || []) state.objects.delete(prefix);
+    return response(200, {});
   }
 
   const objectPrefix = '/storage/v1/object/private-ecu-files/';
@@ -1338,7 +1363,7 @@ test('Resend outbox sends event-specific email to Admin and customer idempotentl
     'Payment Confirmed – ECU File Service India','Payment received – ECU File Service India'
   ]);
   assert.ok(state.resendRequests.every(item => /^efsi\/.+\/(?:admin|customer)$/.test(item.headers['Idempotency-Key'])));
-  const bodies = state.resendRequests.map(item => item.body.html).join('\n');
+  const bodies = state.resendRequests.map(item => item.body.html).join('\\n');
   assert.match(bodies, new RegExp(paid.verify.payload.orderId));
   assert.match(bodies, /PAID/);
   assert.match(bodies, /₹99\.00/);
@@ -1368,7 +1393,7 @@ test('Airbag Crash Clear order captures module details and sends event emails to
   assert.equal(order.module_details,'Autoliv SRS module, P/N 123456789');
   await flushNotificationOutbox();
   assert.equal(state.resendCalls,4);
-  const html = state.resendRequests.map(item=>item.body.html).join('\n');
+  const html = state.resendRequests.map(item=>item.body.html).join('\\n');
   assert.match(html,/AIRBAG/);
   assert.match(html,/Autoliv SRS module, P\/N 123456789/);
   assert.doesNotMatch(html,/undefined|null/);
@@ -1426,7 +1451,7 @@ test('cleanup removes an expired file with no remaining references', async () =>
 });
 
 test('static source contains real Realtime subscriptions and no polling/deprecated file payload path', () => {
-  const files = ['auth.js','app.js','admin.js','server.js'].map(name => fs.readFileSync(path.join(__dirname,name),'utf8')).join('\n');
+  const files = ['auth.js','app.js','admin.js','server.js'].map(name => fs.readFileSync(path.join(__dirname,name),'utf8')).join('\\n');
   const term = (code) => String.fromCharCode(...code);
   const forbidden = [term([102,105,108,101,84,111,66,97,115,101,54,52]), term([102,105,108,101,66,97,115,101,54,52])];
   for (const value of forbidden) assert.equal(files.toLowerCase().includes(value.toLowerCase()),false,value);
@@ -1500,7 +1525,8 @@ test('repository contains no stale local payment-state instructions', () => {
   }
   const migrations = path.join(__dirname,'supabase','migrations');
   for (const name of fs.readdirSync(migrations)) if (name.endsWith('.sql')) files.push(fs.readFileSync(path.join(migrations,name),'utf8'));
-  const source = files.join('\\n');
+  const source = files.join('\
+');
   const removedStateTerms = [String.fromCharCode(80,65,89,77,69,78,84,95,83,84,65,84,69,95,68,73,82),String.fromCharCode(112,97,121,109,101,110,116,45,115,116,97,116,101,32,100,105,114,101,99,116,111,114,121),String.fromCharCode(111,115,46,116,109,112,100,105,114)];
   removedStateTerms.forEach(value => assert.equal(source.toLowerCase().includes(value.toLowerCase()),false,value));
 });
@@ -1685,6 +1711,15 @@ test('order messaging regression tests: full flow, RLS, length validation, and r
   const reply = await call('/api/admin/orders/messages/reply', { method: 'POST', token: tokens.admin, body: { orderId, message: 'Hello customer!' } });
   assert.equal(reply.response.status, 201);
   assert.equal(state.orderMessages.size, 2);
+  const adminMessage = [...state.orderMessages.values()].find(item => item.sender_type === 'admin');
+  const edited = await call('/api/admin/orders/messages/manage', { method: 'PATCH', token: tokens.admin, body: { orderId, messageId: adminMessage.id, message: 'Corrected reply.' } });
+  assert.equal(edited.response.status, 200);
+  assert.equal(state.orderMessages.get(adminMessage.id).message, 'Corrected reply.');
+  const blockedCustomerEdit = await call('/api/admin/orders/messages/manage', { method: 'DELETE', token: tokens.admin, body: { orderId, messageId: [...state.orderMessages.values()].find(item => item.sender_type === 'customer').id } });
+  assert.equal(blockedCustomerEdit.response.status, 404);
+  const deleted = await call('/api/admin/orders/messages/manage', { method: 'DELETE', token: tokens.admin, body: { orderId, messageId: adminMessage.id } });
+  assert.equal(deleted.response.status, 200);
+  assert.equal(state.orderMessages.has(adminMessage.id), false);
 
   // 5. Unauthenticated denied
   const unauth = await call(`/api/orders/messages?orderId=${orderId}`, { token: null });
@@ -1701,7 +1736,21 @@ test('order messaging regression tests: full flow, RLS, length validation, and r
   assert.ok(msgs.find(m => m.message.includes('&lt;script&gt;')));
 });
 
-test('supabaseRequest sends service role key for service token and anon key for customer requests', async () => {
+test('admin can delete only a processed file and its private Storage object', async () => {
+  const orderId = '33000000-0000-4000-8000-000000000001';
+  const ownerId = customerId;
+  const fileId = 'FILE-DELETE-1';
+  const objectPath = ownerId + '/' + orderId + '/processed/result.bin';
+  state.orders.set(orderId, { id: orderId, customer_id: ownerId });
+  state.orderFiles.set(fileId, { id: fileId, order_id: orderId, owner_id: ownerId, kind: 'processed', bucket_id: 'private-ecu-files', object_path: objectPath, original_name: 'result.bin', mime_type: 'application/octet-stream', size_bytes: 4, uploaded_by: adminId, created_at: new Date().toISOString() });
+  state.objects.set(objectPath, Buffer.from('data'));
+  const result = await call('/api/admin/orders/processed-file', { method: 'DELETE', token: tokens.admin, body: { orderId, fileId } });
+  assert.equal(result.response.status, 200);
+  assert.equal(state.orderFiles.has(fileId), false);
+  assert.equal(state.objects.has(objectPath), false);
+});
+
+ test('supabaseRequest sends service role key for service token and anon key for customer requests', async () => {
   let capturedKeys = [];
   setTestUpstreamRequest(async (urlValue, options) => {
     capturedKeys.push({ url: urlValue, apikey: options.headers?.apikey });
@@ -2364,7 +2413,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
-  assert.ok(adminHtml.includes('admin.js?v=20261205-processed-file-registration-fix'));
+  assert.ok(adminHtml.includes('admin.js?v=20261205-admin-message-file-management'));
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
@@ -2628,7 +2677,7 @@ test('admin order rendering loads revision notifications before displaying revis
   assert.match(source, /backend\.rest\('notifications\?select=order_id,message,created_at&order=created_at\.desc&limit=500'\)/);
   assert.match(source, /adminOrderNotifications = Array\.isArray\(revisionNotifications\) \? revisionNotifications : \[\]/);
   assert.match(source, /Array\.isArray\(adminOrderNotifications\)/);
-  assert.ok(html.includes('admin.js?v=20261205-processed-file-registration-fix'));
+  assert.ok(html.includes('admin.js?v=20261205-admin-message-file-management'));
 });
 
 test('admin dashboard validates its access token and loads sections independently', () => {
@@ -2639,7 +2688,7 @@ test('admin dashboard validates its access token and loads sections independentl
   assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
   assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
   assert.match(html, /auth\.js\?v=20261205-file-revision-workflow/);
-  assert.ok(html.includes('admin.js?v=20261205-processed-file-registration-fix'));
+  assert.ok(html.includes('admin.js?v=20261205-admin-message-file-management'));
 });
 
 test('admin dashboard separates software orders and identifies the requesting member', () => {
@@ -2983,4 +3032,14 @@ test('admin processed-file upload accepts a successful empty-body PostgREST inse
   assert.ok(handler.includes("await backend.rest('order_files', {"), 'upload must await the order_files insert');
   assert.doesNotMatch(handler, /if\s*\(\s*!inserted\s*\)/, 'an empty 201 response body must not be treated as an insert failure');
   assert.match(handler, /storageUploadComplete \? 'File uploaded to private storage/, 'real insert failures should remain visible');
+});
+
+
+test('admin UI exposes processed-result deletion and administrator message edit/delete controls', () => {
+  const adminJs = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  const authJs = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(adminJs, /data-admin-delete-processed/);
+  assert.match(adminJs, /data-admin-edit-message/);
+  assert.match(adminJs, /data-admin-delete-message/);
+  assert.ok(authJs.includes("event: '*', schema: 'public', table: 'order_messages'"));
 });
