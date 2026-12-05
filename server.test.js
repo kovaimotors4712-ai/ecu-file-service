@@ -2639,7 +2639,7 @@ test('admin dashboard validates its access token and loads sections independentl
   assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
   assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
   assert.match(html, /auth\.js\?v=20261205-file-revision-workflow/);
-  assert.match(html, /admin\.js\?v=20261205-file-revision-workflow/);
+  assert.match(html, /admin\\.js\\?v=20261205-revision-notification-loader/);
 });
 
 test('admin dashboard separates software orders and identifies the requesting member', () => {
