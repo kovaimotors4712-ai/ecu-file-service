@@ -197,6 +197,9 @@ const upstream = async (urlValue, options = {}) => {
         status: 'created'
       });
     }
+    if (url.pathname === '/v1/payment_links/plink_TestLocal01' && method === 'GET') {
+      return response(200, { id:'plink_TestLocal01', short_url:'https://rzp.io/i/test123', amount:state.secondStageAmount || 12000, currency:'INR', status:'created' });
+    }
     if (url.pathname === '/v1/orders' && method === 'POST') {
       state.razorOrderCalls += 1;
       const body = JSON.parse(options.body);
@@ -2014,13 +2017,14 @@ test('comprehensive second-stage security, validation, error, idempotency, and r
   assert.equal(negativeAmountRes.response.status, 400);
 
   // 6. Test creating payment link when order is NOT in Possible status
-  await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Processing' } });
-  const notPossibleRes = await call('/api/admin/orders/second-stage/create-payment-link', {
+  const blockedProcessing = await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Processing' } });
+  assert.equal(blockedProcessing.response.status, 409);
+  const duplicateActiveLink = await call('/api/admin/orders/second-stage/create-payment-link', {
     method: 'POST',
     token: tokens.admin,
     body: { orderId, amountRupees: 50 }
   });
-  assert.equal(notPossibleRes.response.status, 409);
+  assert.equal(duplicateActiveLink.response.status, 409);
 
   // 7. Test modifying a payment link while changing status away from 'Possible'
   await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Possible' } });
