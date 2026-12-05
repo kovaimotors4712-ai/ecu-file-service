@@ -1385,26 +1385,41 @@
       showDenied('This account is signed in but has no trusted administrator role.');
       return;
     }
+    // Do not let an expired/unrefreshable session silently query Supabase as anon.
+    // RLS can return empty arrays for anon reads, which looks like every dashboard
+    // count is zero even though the records still exist.
+    const accessToken = await backend.getAccessToken();
+    if (!accessToken) {
+      setSignedOut();
+      message.textContent = 'Your administrator session could not be refreshed. Please sign in again to load dashboard records.';
+      message.classList.add('admin-error');
+      return;
+    }
     loginPanel.hidden = true;
     deniedPanel.hidden = true;
     dashboard.hidden = false;
     document.querySelector('#admin-signout').hidden = false;
     setupAdminFolders();
-    await loadAdminForumCategories();
-    await loadCentralModeration();
 
-    await loadPricing();
-    await loadOrders();
-    await loadAdvertisingInquiries();
-    await loadAdvertisingQuotes();
-    await loadSiteContent();
-    await loadSitePageContent();
-    await loadSoftwareProducts();
-    await loadMembers();
-    await loadAdminCustomerRequests();
-    await loadPublicContactSettings();
+    // Start each dashboard section independently. A slow moderation or settings
+    // request must not prevent Orders, Members or the Customer Inbox from loading.
+    const memberTask = loadMembers().then(() => loadAdminCustomerRequests());
+    const dashboardTasks = [
+      loadOrders(),
+      loadPricing(),
+      loadAdvertisingInquiries(),
+      loadAdvertisingQuotes(),
+      loadSiteContent(),
+      loadSitePageContent(),
+      loadSoftwareProducts(),
+      loadAdminForumCategories(),
+      loadCentralModeration(),
+      memberTask,
+      loadPublicContactSettings()
+    ];
     subscribeRealtime();
     await refreshAdminMessageNotifications();
+    await Promise.allSettled(dashboardTasks);
   }
 
   document.querySelector('#admin-auth').addEventListener('submit', async function(event) {
