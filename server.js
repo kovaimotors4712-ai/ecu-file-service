@@ -1016,6 +1016,10 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       jsonResponse(response, 409, { error: 'The second-stage payment is already verified. A new payment link cannot be created.' });
       return true;
     }
+    if (order.second_stage_payment_link && !order.second_stage_payment_link_id) {
+      jsonResponse(response, 409, { error: 'A legacy second-stage payment link is already saved. Use that existing link; a new link cannot be issued until its payment is verified or the old link is resolved.' });
+      return true;
+    }
     if (order.second_stage_payment_link_id) {
       const previousLink = await razorpayApi('payment_links/' + encodeURIComponent(order.second_stage_payment_link_id));
       const previousStatus = String(previousLink?.status || '').toLowerCase();
