@@ -6083,10 +6083,16 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
         Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
         return response(200,[{...row}]);
       }
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){
-        Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
-        return response(200,[{...software}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal01');
+        assert.equal(body.p_payment_id,'pay_TestLocal01');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid'; software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
       }
       throw new Error('Unexpected Supabase test route: '+route);
     },
@@ -6156,8 +6162,17 @@ test('Razorpay webhook failed event can be retried after the provider confirms t
         if(status&&row.status!==status)return response(200,[]);
         Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...row}]);
       }
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...software}]);}
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal02');
+        assert.equal(body.p_payment_id,'pay_TestLocal02');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid'; software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
+      }
       throw new Error('Unexpected test route: '+route);
     },
     razorpayApi:async(path)=>{
@@ -8918,10 +8933,16 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
         Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
         return response(200,[{...row}]);
       }
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){
-        Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
-        return response(200,[{...software}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal01');
+        assert.equal(body.p_payment_id,'pay_TestLocal01');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid'; software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
       }
       throw new Error('Unexpected Supabase test route: '+route);
     },
@@ -8991,8 +9012,17 @@ test('Razorpay webhook failed event can be retried after the provider confirms t
         if(status&&row.status!==status)return response(200,[]);
         Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...row}]);
       }
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...software}]);}
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal02');
+        assert.equal(body.p_payment_id,'pay_TestLocal02');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid'; software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
+      }
       throw new Error('Unexpected test route: '+route);
     },
     razorpayApi:async(path)=>{
@@ -11753,10 +11783,16 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
         Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
         return response(200,[{...row}]);
       }
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){
-        Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
-        return response(200,[{...software}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal01');
+        assert.equal(body.p_payment_id,'pay_TestLocal01');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid'; software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
       }
       throw new Error('Unexpected Supabase test route: '+route);
     },
@@ -11826,8 +11862,17 @@ test('Razorpay webhook failed event can be retried after the provider confirms t
         if(status&&row.status!==status)return response(200,[]);
         Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...row}]);
       }
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...software}]);}
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal02');
+        assert.equal(body.p_payment_id,'pay_TestLocal02');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid'; software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
+      }
       throw new Error('Unexpected test route: '+route);
     },
     razorpayApi:async(path)=>{
@@ -14588,10 +14633,16 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
         Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
         return response(200,[{...row}]);
       }
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){
-        Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
-        return response(200,[{...software}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal01');
+        assert.equal(body.p_payment_id,'pay_TestLocal01');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid'; software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
       }
       throw new Error('Unexpected Supabase test route: '+route);
     },
@@ -14661,8 +14712,17 @@ test('Razorpay webhook failed event can be retried after the provider confirms t
         if(status&&row.status!==status)return response(200,[]);
         Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...row}]);
       }
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...software}]);}
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal02');
+        assert.equal(body.p_payment_id,'pay_TestLocal02');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid'; software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
+      }
       throw new Error('Unexpected test route: '+route);
     },
     razorpayApi:async(path)=>{
