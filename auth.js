@@ -362,7 +362,7 @@
       if ((!Array.isArray(rows)||!rows.length) && (!Array.isArray(softwareRows)||!softwareRows.length)) { list.textContent = showHiddenOrders?'No hidden orders.':'No orders yet. Your active and completed file and software requests will appear here.'; return; }
       const fileCards = (Array.isArray(rows)?rows:[]).map(order => {
         const files = Array.isArray(order.order_files) ? order.order_files : [];
-        const originalFile = files.find(file => file.kind === 'original' && String(file.object_path || '').startsWith(`${customerId}/${order.id}/original/`));
+        const originalFile = files.find(file => file.kind === 'original' && /^content\/[a-f0-9]{64}$/.test(String(file.object_path || '')));
         const processed = files.filter(file => file.kind === 'processed' && String(file.object_path || '').startsWith(`${customerId}/${order.id}/processed/`)).sort((a,b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
         const vehicle = [order.vehicle_year, order.vehicle_brand, order.vehicle_model].filter(Boolean).join(' ');
         const status = String(order.status || 'New');
@@ -712,7 +712,7 @@
   document.querySelector('#customer-orders .customer-order-list')?.addEventListener('click', async event => {
     const button = event.target.closest('.customer-original-download'); if (!button || button.disabled) return;
     const orderId = button.dataset.orderId; const objectPath = button.dataset.objectPath || '';
-    if (!/^[0-9a-f-]{36}$/i.test(orderId || '') || !objectPath.startsWith(`${session?.user?.id}/${orderId}/original/`)) { message.textContent = 'This original-file link is not valid for your account.'; return; }
+    if (!/^[0-9a-f-]{36}$/i.test(orderId || '') || !/^content\/[a-f0-9]{64}$/.test(objectPath)) { message.textContent = 'This original-file link is not valid for your account.'; return; }
     button.disabled = true;
     try { const blob = await download(`private-ecu-files/${objectPath}`); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = button.dataset.fileName || 'original-file.bin'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); message.textContent = 'Your original file download has started.'; } catch (error) { message.textContent = error.message || 'The original file could not be downloaded.'; } finally { button.disabled = false; }
   });
