@@ -3243,7 +3243,7 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
   const duplicate={};
   await handleRazorpayWebhook(makeRequest(),duplicate,deps);
   assert.equal(duplicate.status,200);
-  assert.equal(duplicate.body.duplicate,true,JSON.stringify(duplicate.body));
+  assert.equal(duplicate.body.duplicate,true,JSON.stringify({response:duplicate.body,ledger:ledger.get(eventId)}));
   assert.equal(razorpayFetches,fetchCount);
   assert.equal(adminAlerts,1);
 });
