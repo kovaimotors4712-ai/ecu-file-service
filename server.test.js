@@ -2971,3 +2971,16 @@ test('software request status updates appear in Updates and admin replies appear
   assert.match(auth, /customer-private-request-list/);
   assert.doesNotMatch(auth, /forum_customer_request_messages/);
 });
+
+
+
+test('admin processed-file upload accepts a successful empty-body PostgREST insert response', () => {
+  const adminJs = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  const start = adminJs.indexOf('window.handleAdminUpload = async function(id)');
+  const end = adminJs.indexOf('window.handleAdminSetSecondStage', start);
+  assert.ok(start >= 0 && end > start, 'admin upload handler must exist');
+  const handler = adminJs.slice(start, end);
+  assert.ok(handler.includes("await backend.rest('order_files', {"), 'upload must await the order_files insert');
+  assert.doesNotMatch(handler, /if\s*\(\s*!inserted\s*\)/, 'an empty 201 response body must not be treated as an insert failure');
+  assert.match(handler, /storageUploadComplete \? 'File uploaded to private storage/, 'real insert failures should remain visible');
+});
