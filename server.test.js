@@ -656,7 +656,12 @@ test('Razorpay webhook migration preserves AIRBAG validation and both private ph
   assert.match(migration, /security invoker/);
   assert.match(migration, /p_payment_link_id is null/);
   assert.match(migration, /p_payment_id is null/);
-  assert.match(migration, /p_payment_link_id is null or p_payment_link_id !~ '\\^plink_\\[A-Za-z0-9\\]\\+\\
+  assert.ok(migration.includes("p_payment_link_id is null or p_payment_link_id !~ '^plink_[A-Za-z0-9]+$'"));
+  assert.ok(migration.includes("p_payment_id is null or p_payment_id !~ '^pay_[A-Za-z0-9]+$'"));
+  assert.match(migration, /create or replace function public\.efsi_finalize_software_payment_webhook/);
+  assert.match(migration, /security definer[\s\S]*?set search_path = ''/);
+  assert.match(migration, /revoke all on function public\.efsi_finalize_software_payment_webhook/);
+  assert.match(migration, /grant execute on function public\.efsi_finalize_software_payment_webhook[\s\S]*?to service_role/);
   assert.match(migration, /get diagnostics v_rows = row_count/);
   assert.equal((migration.match(/\bcommit;/gi) || []).length, 1);
 });
