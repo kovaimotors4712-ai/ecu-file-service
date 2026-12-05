@@ -1545,7 +1545,7 @@ test('static source contains category field isolation, provider routes, Resend, 
   const serverSource = fs.readFileSync(path.join(__dirname,'server.js'),'utf8');
   assert.match(app,/category === 'ECU'/);
   assert.match(styles,/\.ecu-service-option\[hidden\]\s*\{\s*display:\s*none\s*!important/i);
-  assert.match(auth,/source\|resource\) already exists/i);
+  assert.match(auth, /\(\?:source\|resource\) already exists/i);
   assert.match(auth,/MODIFIED \/ PROCESSED FILE/);
   assert.match(auth,/statusStepMap/);
   assert.match(auth,/Original file record unavailable/);
