@@ -1314,6 +1314,104 @@ async function handleAdminReply(request, response) {
   return true;
 }
 
+
+async function handleAdminDeleteProcessedFile(request, response) {
+  if (request.method !== 'DELETE') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  try {
+    const admin = await requireAdmin(request);
+    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
+    if (!supabaseServiceRoleKey) { jsonResponse(response, 503, { error: 'Secure file deletion is temporarily unavailable.' }); return true; }
+    const body = await readJson(request, 4096);
+    const orderId = String(body?.orderId || '');
+    const fileId = String(body?.fileId || '');
+    if (!/^[0-9a-f-]{36}$/i.test(orderId) || !/^[A-Za-z0-9-]{1,80}$/.test(fileId)) {
+      jsonResponse(response, 400, { error: 'Invalid order or file reference.' }); return true;
+    }
+    const orderRes = await supabaseRequest(admin.token, 'rest/v1/orders?select=id,customer_id&id=eq.' + encodeURIComponent(orderId) + '&limit=1', { timeoutMs: 12000 });
+    const orderRows = orderRes.ok ? await orderRes.json().catch(() => []) : [];
+    const order = Array.isArray(orderRows) ? orderRows[0] : null;
+    if (!order?.customer_id) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
+
+    const fileQuery = 'rest/v1/order_files?select=id,order_id,owner_id,kind,bucket_id,object_path,original_name,mime_type,size_bytes,uploaded_by,created_at&id=eq.' + encodeURIComponent(fileId) + '&order_id=eq.' + encodeURIComponent(orderId) + '&owner_id=eq.' + encodeURIComponent(order.customer_id) + '&kind=eq.processed&limit=1';
+    const fileRes = await supabaseRequest(admin.token, fileQuery, { timeoutMs: 12000 });
+    const fileRows = fileRes.ok ? await fileRes.json().catch(() => []) : [];
+    const file = Array.isArray(fileRows) ? fileRows[0] : null;
+    const expectedPrefix = order.customer_id + '/' + orderId + '/processed/';
+    if (!file || file.bucket_id !== 'private-ecu-files' || typeof file.object_path !== 'string' || !file.object_path.startsWith(expectedPrefix)) {
+      jsonResponse(response, 404, { error: 'Processed file not found for this order.' }); return true;
+    }
+
+    // Remove the database link first. If Storage removal fails, restore the exact row.
+    const deleteQuery = 'rest/v1/order_files?id=eq.' + encodeURIComponent(fileId) + '&order_id=eq.' + encodeURIComponent(orderId) + '&owner_id=eq.' + encodeURIComponent(order.customer_id) + '&kind=eq.processed';
+    const rowDelete = await supabaseRequest(serviceToken(), deleteQuery, { method: 'DELETE', prefer: 'return=representation', timeoutMs: 15000 });
+    if (!rowDelete.ok) { jsonResponse(response, 502, { error: 'The processed-file record could not be removed.' }); return true; }
+    const deletedRows = await rowDelete.json().catch(() => []);
+    if (!Array.isArray(deletedRows) || deletedRows.length === 0) { jsonResponse(response, 409, { error: 'The processed-file record changed. Refresh and try again.' }); return true; }
+
+    const storageDelete = await supabaseRequest(serviceToken(), 'storage/v1/object/private-ecu-files', {
+      method: 'DELETE', body: { prefixes: [file.object_path] }, timeoutMs: 20000
+    });
+    if (!storageDelete.ok) {
+      const restore = await supabaseRequest(serviceToken(), 'rest/v1/order_files', {
+        method: 'POST', prefer: 'return=minimal', body: file, timeoutMs: 15000
+      });
+      if (!restore.ok) console.error('[admin-file-delete] Storage delete failed and record restore also failed.', { orderId, fileId, storageStatus: storageDelete.status, restoreStatus: restore.status });
+      jsonResponse(response, 502, { error: restore.ok ? 'Storage could not delete the file. The file record was restored; please retry.' : 'Storage deletion failed and the file record could not be restored. Contact support before changing this order.' });
+      return true;
+    }
+    jsonResponse(response, 200, { deleted: true, fileId });
+  } catch (error) {
+    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Processed file could not be deleted.' });
+  }
+  return true;
+}
+
+async function handleAdminManageMessage(request, response) {
+  try {
+    const admin = await requireAdmin(request);
+    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
+    if (!['PATCH', 'DELETE'].includes(request.method)) { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+    if (!supabaseServiceRoleKey) { jsonResponse(response, 503, { error: 'Secure message management is temporarily unavailable.' }); return true; }
+    const body = await readJson(request, 8192);
+    const orderId = String(body?.orderId || '');
+    const messageId = String(body?.messageId || '');
+    if (!/^[0-9a-f-]{36}$/i.test(orderId) || !/^[A-Za-z0-9-]{1,80}$/.test(messageId)) {
+      jsonResponse(response, 400, { error: 'Invalid order or message reference.' }); return true;
+    }
+    const filter = 'id=eq.' + encodeURIComponent(messageId) + '&order_id=eq.' + encodeURIComponent(orderId) + '&sender_type=eq.admin';
+    const existingRes = await supabaseRequest(serviceToken(), 'rest/v1/order_messages?select=id,order_id,customer_id,sender_type,message&' + filter + '&limit=1', { timeoutMs: 12000 });
+    const existingRows = existingRes.ok ? await existingRes.json().catch(() => []) : [];
+    const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+    if (!existing) { jsonResponse(response, 404, { error: 'Only an administrator message for this order can be changed.' }); return true; }
+
+    if (request.method === 'PATCH') {
+      const cleanMessage = sanitizeMessageText(String(body?.message || ''));
+      if (cleanMessage.length < 1 || cleanMessage.length > 2000) {
+        jsonResponse(response, 400, { error: 'Message must be between 1 and 2000 characters.' }); return true;
+      }
+      const updateRes = await supabaseRequest(serviceToken(), 'rest/v1/order_messages?' + filter, {
+        method: 'PATCH', prefer: 'return=representation', body: { message: cleanMessage }, timeoutMs: 15000
+      });
+      if (!updateRes.ok) { jsonResponse(response, 502, { error: 'Message could not be updated.' }); return true; }
+      const updatedRows = await updateRes.json().catch(() => []);
+      if (!Array.isArray(updatedRows) || !updatedRows.length) { jsonResponse(response, 409, { error: 'Message was not updated. Refresh and try again.' }); return true; }
+      jsonResponse(response, 200, { message: updatedRows[0] });
+      return true;
+    }
+
+    const deleteRes = await supabaseRequest(serviceToken(), 'rest/v1/order_messages?' + filter, {
+      method: 'DELETE', prefer: 'return=representation', timeoutMs: 15000
+    });
+    if (!deleteRes.ok) { jsonResponse(response, 502, { error: 'Message could not be deleted.' }); return true; }
+    const deletedRows = await deleteRes.json().catch(() => []);
+    if (!Array.isArray(deletedRows) || !deletedRows.length) { jsonResponse(response, 409, { error: 'Message was not deleted. Refresh and try again.' }); return true; }
+    jsonResponse(response, 200, { deleted: true, messageId });
+  } catch (error) {
+    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Message could not be changed.' });
+  }
+  return true;
+}
+
 async function handleAdminUnreadMessageNotifications(request, response) {
   try {
     const admin = await requireAdmin(request);
@@ -2682,6 +2780,8 @@ async function handleApi(request, response, url) {
   if (url.pathname === '/api/payment/reconcile') return handleReconcilePayment(request, response);
   if (url.pathname === '/api/payment/paypal/create-order' || url.pathname === '/api/payment/paypal/capture') { jsonResponse(response, 410, { error: 'PayPal is disabled. Use Razorpay checkout instead.' }); return true; }
   if (url.pathname === '/api/admin/orders/processed-file-notification') return handleAdminProcessedFileNotification(request, response);
+  if (url.pathname === '/api/admin/orders/processed-file' && request.method === 'DELETE') return handleAdminDeleteProcessedFile(request, response);
+  if (url.pathname === '/api/admin/orders/messages/manage' && ['PATCH', 'DELETE'].includes(request.method)) return handleAdminManageMessage(request, response);
   if (url.pathname === '/api/admin/orders/status') return handleAdminStatus(request, response);
   if (url.pathname === '/api/admin/payment-status') return handleAdminPaymentStatus(request, response);
   if (url.pathname === '/api/admin/orders/second-stage-amount' || url.pathname === '/api/admin/orders/set-second-stage' || url.pathname === '/api/admin/orders/second-stage/create-payment-link') return handleAdminCreateSecondStagePaymentLink(request, response);
