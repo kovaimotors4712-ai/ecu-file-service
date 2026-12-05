@@ -65,6 +65,10 @@ async function finalizeFirstStage(deps, order, payment) {
       intent.currency !== payment.currency || intent.payment_provider !== 'razorpay') {
     throw new Error('Razorpay order does not match the saved file-verification checkout.');
   }
+  if (intent.status === 'PAID' && intent.payment_status === 'PAID') {
+    if (intent.provider_payment_id === payment.id && intent.provider_order_id === order.id) return;
+    throw new Error('Checkout was already paid with different Razorpay payment references.');
+  }
   const proof = deps.paymentProof(customerId, intent.id, 'razorpay', order.id, payment.id, intent.amount_paise, intent.request_sha256);
   const result = await deps.supabaseRequest(deps.serviceToken(), 'rest/v1/rpc/efsi_finalize_paid_checkout_webhook', {
     method: 'POST',
@@ -115,7 +119,7 @@ async function finalizeAdvertising(deps, order, payment) {
     timeoutMs: 15000
   });
   if (!result.ok || (await result.json().catch(() => false)) !== true) throw new Error('Verified advertising payment could not be finalized.');
-  if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Advertising payment verified by Razorpay for quote ' + quote.id + ' (' + (Number(payment.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
+  if (saved.status !== 'verified' && deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Advertising payment verified by Razorpay for quote ' + quote.id + ' (' + (Number(payment.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
 }
 
 async function handleCapturedEvent(deps, event) {
@@ -182,8 +186,8 @@ async function handlePaymentLinkPaid(deps, event) {
     if (['paid', 'delivered'].includes(currentStatus)) return;
     if (currentStatus !== 'awaiting_payment') throw new Error('Software request is not awaiting payment.');
     const saved = await patch(deps, 'forum_customer_requests', 'id=eq.' + encodeURIComponent(row.id) + '&software_status=eq.awaiting_payment&software_payment_link_id=eq.' + encodeURIComponent(linkId), {
-      software_status: 'paid', status: 'in_review',
-      admin_reply: 'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.',
+      software_status: 'paid', status: 'in_review', software_payment_verified_at: new Date().toISOString(),
+      software_razorpay_payment_id: paymentId, admin_reply: 'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.',
       updated_at: new Date().toISOString()
     });
     if (Array.isArray(saved) && saved.length && deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Software payment verified by Razorpay for request ' + row.id + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
