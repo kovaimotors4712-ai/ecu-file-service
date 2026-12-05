@@ -1546,6 +1546,14 @@ test('static source contains category field isolation, provider routes, Resend, 
   assert.match(app,/category === 'ECU'/);
   assert.match(styles,/\.ecu-service-option\[hidden\]\s*\{\s*display:\s*none\s*!important/i);
   assert.match(auth,/COMPLETED FILE/);
+  assert.match(auth,/FIRST PAYMENT/);
+  assert.match(auth,/SECOND PAYMENT/);
+  assert.match(auth,/Download Completed File/);
+  assert.match(auth,/PAY NOW/);
+  assert.match(auth,/customer-first-payment/);
+  assert.match(admin,/const nextStatus = hadProcessedFile \\? 'Updated File Delivered' : 'Completed'/);
+  assert.match(admin,/secondStagePending/);
+  assert.match(styles,/min-height: 52px/);
   assert.match(auth,/statusStepMap/);
   assert.match(auth,/Original file not available/);
   assert.match(auth,/customer-original-download/);
