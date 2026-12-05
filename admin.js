@@ -240,7 +240,7 @@
           (processedFile?('<div class="admin-file-row" style="background:#f4f8ec"><div class="admin-file-info"><span>PROCESSED RESULT</span><b>'+escape(processedFile.original_name)+' ('+Math.round((processedFile.size_bytes||0)/1024)+' KB)</b></div><div class="admin-file-actions"><button class="button button-ghost" type="button" data-admin-download="true" data-object-path="'+escape(processedFile.object_path)+'" data-file-name="'+escape(processedFile.original_name)+'">Download Result</button></div></div>'):'<div style="font-size:11px;color:#a87a2a">Processed result not uploaded yet.</div>')+
           '<div class="admin-upload-wrap">'+
             '<input type="file" id="upload-input-'+escape(order.id)+'">'+
-            '<button class="button button-dark" type="button" onclick="window.handleAdminUpload(\''+escape(order.id)+'\')">Upload Processed Result</button>'+
+            '<button class="button button-dark" type="button" onclick="window.handleAdminUpload(\''+escape(order.id)+'\')">'+(files.some(function(f){return f.kind==='processed';})?'Upload Revised Result':'Upload Processed Result')+'</button>'+
           '</div>'+
         '</div>'+
         '<div class="admin-order-footer">'+
@@ -348,11 +348,13 @@
       return;
     }
 
-    if (local) { local.textContent = 'Uploading directly to private storage…'; local.classList.remove('admin-error'); }
+    if (local) { local.textContent = hadProcessedFile ? 'Uploading revised result to private storage…' : 'Uploading processed result to private storage…'; local.classList.remove('admin-error'); }
+    let storageUploadComplete = false;
     try {
       const safeName = file.name.normalize('NFKD').replace(/[^\w.-]+/g, '_').slice(-180) || 'processed.bin';
       const objectPath = userId+'/'+id+'/processed/'+crypto.randomUUID()+'_'+safeName;
       await backend.upload('private-ecu-files/'+objectPath, file);
+      storageUploadComplete = true;
       const inserted = await backend.rest('order_files', {
         method: 'POST',
         body: {
@@ -367,7 +369,7 @@
           uploaded_by: session.user.id
         }
       });
-      if (!inserted) throw new Error('The processed file could not be registered.');
+      if (!inserted) throw new Error('The file reached private storage, but its order record could not be saved.');
       try {
         const notificationToken = await backend.getAccessToken();
         const notificationResponse = await fetch('/api/admin/orders/processed-file-notification', {
@@ -383,7 +385,7 @@
       await loadOrders();
     } catch (error) {
       if (local) {
-        local.textContent = error.message;
+        local.textContent = storageUploadComplete ? 'File uploaded to private storage, but the order record failed: '+error.message : error.message;
         local.classList.add('admin-error');
       }
     }
