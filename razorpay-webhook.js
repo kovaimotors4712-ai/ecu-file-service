@@ -165,6 +165,7 @@ async function handlePaymentLinkPaid(deps, event) {
         second_stage_razorpay_payment_id: paymentId
       });
       await deps.createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been received and verified. Our team will continue processing your order.');
+      if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Second-stage payment verified by Razorpay for order ' + orderId + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
     }
     return;
   }
@@ -180,6 +181,7 @@ async function handlePaymentLinkPaid(deps, event) {
         admin_reply: 'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.',
         updated_at: new Date().toISOString()
       });
+      if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Software payment verified by Razorpay for request ' + row.id + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
     }
     return;
   }
