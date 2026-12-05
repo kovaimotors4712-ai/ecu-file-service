@@ -234,6 +234,8 @@
 .admin-request-card:has(.admin-software-request-fields) > .admin-request-status{display:none!important}
 .admin-software-request-fields{gap:12px!important;padding:14px!important;border-radius:8px!important;background:#f5f8fa!important}
 .admin-software-request-fields>label:first-child{display:none!important}
+/* Keep the admin-only software order status selector accessible. */
+.admin-software-request-fields>label:first-child{display:grid!important}
 .admin-software-request-fields label:has(input[type="url"]){display:none!important}
 .admin-software-request-fields label:has(input[type="number"]){max-width:360px}
 .admin-request-card:has(.admin-software-request-fields) .admin-request-reply{min-height:84px}
