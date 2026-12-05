@@ -1012,6 +1012,14 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       jsonResponse(response, 400, { error: 'Original payment must be completed before creating second-stage payment.' });
       return true;
     }
+    if (String(order.second_stage_status || '').toLowerCase() === 'paid') {
+      jsonResponse(response, 409, { error: 'The second-stage payment is already verified. A new payment link cannot be created.' });
+      return true;
+    }
+    if (order.second_stage_payment_link_id) {
+      jsonResponse(response, 409, { error: 'A second-stage Razorpay payment link already exists. Use the existing link; do not create another active link.' });
+      return true;
+    }
 
     // Call Razorpay Payment Links API using server-side credentials
     const plinkRes = await razorpayApi('payment_links', {
