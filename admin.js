@@ -250,7 +250,7 @@
             '<label for="status-select-'+escape(order.id)+'" style="font:800 9px var(--mono);color:#7f8a84;letter-spacing:0.1em">UPDATE STATUS:</label>'+
             '<select id="status-select-'+escape(order.id)+'" class="order-status-select" onchange="window.handleAdminStatusUpdate(\''+escape(order.id)+'\', this.value)">'+
               (order.status==='New'&&displayStatus==='New'?'<option value="New" selected disabled>New · initial status</option>':'')+
-              statuses.map(function(st){return '<option value="'+st+'" '+(displayStatus===st?'selected':order.status===st?'selected':'')+'>'+st+'</option>';}).join('')+
+              statuses.map(function(st){return '<option value="'+st+'" '+(displayStatus===st?'selected':'')+'>'+st+'</option>';}).join('')+
             '</select>'+
             '<button class="button button-ghost" type="button" onclick="window.openAdminMessages(\''+escape(order.id)+'\')">Customer Support Messages</button>'+
             '<button class="button button-ghost admin-order-archive-action" type="button" data-order-id="'+escape(order.id)+'" data-archived="'+(order.admin_archived_at?'true':'false')+'">'+(order.admin_archived_at?'Restore order':'Archive order')+'</button>'+
