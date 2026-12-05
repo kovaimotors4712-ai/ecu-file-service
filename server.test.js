@@ -2105,7 +2105,7 @@ test('payment finalization and notification failures are visible in safe operati
 test('updated customer and admin scripts use cache-busted recovery assets', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(indexSource, /auth\.js\?v=20261205-customer-order-status-ux/);
   assert.match(indexSource, /app\.js\?v=20261205-airbag-upload-retry/);
   assert.ok(adminSource.includes('auth.js?v=20261205-admin-customer-orders'));
 });
@@ -2120,7 +2120,7 @@ test('saved checkout shows immediate payment-check feedback and bounded recovery
   assert.match(authSource, /Loading the saved checkout timed out/);
   assert.match(authSource, /No new payment was started/);
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(indexSource, /auth\.js\?v=20261205-customer-order-status-ux/);
 });
 test('second-stage trigger permits normal first-stage paid-order inserts with default pending state', () => {
   const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261017_fix_second_stage_insert_guard.sql'), 'utf8');
@@ -2542,7 +2542,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
   assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
   assert.match(html, /styles\.css\?v=20261205-customer-order-download-ux/);
-  assert.match(html, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(html, /auth\.js\?v=20261205-customer-order-status-ux/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /software_payment_link_id is not null/);
   assert.match(migration, /Use Hide from history instead/);
@@ -2586,7 +2586,7 @@ test('customer account hides sign-in controls after successful login and shows s
   assert.match(customer, /You’re signed in/);
   assert.match(customer, /My account · Signed in/);
   assert.match(customer, /Account confirmed\. You’re signed in and can view your orders below\./);
-  assert.match(html, /auth\.js\?v=20261205-airbag-upload-retry/);
+  assert.match(html, /auth\.js\?v=20261205-customer-order-status-ux/);
 });
 
 
