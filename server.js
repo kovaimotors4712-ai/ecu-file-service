@@ -856,11 +856,30 @@ async function handleAdminStatus(request, response) {
     const statuses = ['New', 'File Review', 'Processing', 'Possible', 'Not Possible', 'Completed', 'Cancelled', 'Payment Pending', ...revisionStatuses];
     if (!statuses.includes(body?.status)) { jsonResponse(response, 400, { error: 'Invalid order status.' }); return true; }
     const orderId = String(body.orderId);
-    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,updated_at`, { timeoutMs: 15000 });
+    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,updated_at,second_stage_status,second_stage_payment_link,second_stage_payment_link_id`, { timeoutMs: 15000 });
     if (!responseDb.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await responseDb.json();
     const current = rows?.[0];
     if (!current) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
+
+    if (current.status === 'Possible' && body.status !== 'Possible' &&
+        current.second_stage_status !== 'paid' &&
+        (current.second_stage_payment_link_id || current.second_stage_payment_link)) {
+      if (!current.second_stage_payment_link_id) {
+        jsonResponse(response, 409, { error: 'A legacy second-stage payment link is still saved. Resolve or cancel that Razorpay link before changing the order status.' });
+        return true;
+      }
+      const activeLink = await razorpayApi('payment_links/' + encodeURIComponent(current.second_stage_payment_link_id));
+      const linkStatus = String(activeLink?.status || '').toLowerCase();
+      if (linkStatus === 'paid') {
+        jsonResponse(response, 409, { error: 'Razorpay reports the second-stage payment as paid. Wait for automatic verification before changing the order status.' });
+        return true;
+      }
+      if (!['expired', 'cancelled'].includes(linkStatus)) {
+        jsonResponse(response, 409, { error: 'The second-stage payment link is still active. Cancel it in Razorpay or wait for it to expire before changing the order status.' });
+        return true;
+      }
+    }
 
     // Revision progress is stored as customer notifications, not by changing the
     // original order status. This preserves the first Completed delivery and avoids
