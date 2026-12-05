@@ -2723,6 +2723,7 @@ async function handleApi(request, response, url) {
     razorpayApi,
     paymentProof,
     createCustomerOrderNotification,
+    sendTelegramAdminMessage,
     triggerNotificationWorker,
     jsonResponse
   });
