@@ -3,6 +3,7 @@ const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { handleRazorpayWebhook } = require('./razorpay-webhook');
 
 const root = __dirname;
 const { buildSoftwareSitemapEntries, isIndexableSoftwareProduct, publicProductDescription, publicProductTitle, productIdFromPath, renderSoftwareProductPage, softwareProductPath, softwareCoverUrl } = require('./software-seo');
@@ -70,6 +71,7 @@ const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const supabaseHostname = (() => { try { return new URL(supabaseUrl).hostname; } catch { return ''; } })();
 const razorpayKeyId = process.env.RAZORPAY_KEY_ID || '';
 const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET || '';
+const razorpayWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
 const paypalClientId = process.env.PAYPAL_CLIENT_ID || '';
 const paypalClientSecret = process.env.PAYPAL_CLIENT_SECRET || '';
 const paypalBaseUrl = (process.env.PAYPAL_BASE_URL || 'https://api-m.sandbox.paypal.com').replace(/\/$/, '');
@@ -997,7 +999,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       return true;
     }
 
-    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,contact_name,contact_email,contact_phone,second_stage_status,second_stage_amount,second_stage_payment_link`, { timeoutMs: 15000 });
+    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,contact_name,contact_email,contact_phone,second_stage_status,second_stage_amount,second_stage_payment_link,second_stage_payment_link_id`, { timeoutMs: 15000 });
     if (!orderRes.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await orderRes.json();
     const order = rows?.[0];
@@ -1043,6 +1045,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
     const patchBody = {
       second_stage_amount: amountPaise,
       second_stage_payment_link: paymentLinkUrl,
+      second_stage_payment_link_id: String(plinkRes?.id || ''),
       second_stage_status: 'pending',
       second_stage_paid_at: null
     };
@@ -1109,48 +1112,12 @@ async function handleAdminMarkSecondStageUnpaid(request, response) {
 }
 
 async function handleAdminMarkSecondStagePaid(request, response) {
-  if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
-  try {
-    const admin = await requireAdmin(request);
-    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
-    const body = await readJson(request);
-    const orderId = String(body?.orderId || '');
-    if (!/^[0-9a-f-]{36}$/i.test(orderId)) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
+  jsonResponse(response, 410, { error: 'Second-stage payment status is updated automatically after Razorpay verifies payment.' });
+  return true;
+}
 
-    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,second_stage_status,second_stage_payment_link,second_stage_amount`, { timeoutMs: 15000 });
-    if (!orderRes.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
-    const rows = await orderRes.json();
-    const order = rows?.[0];
-    if (!order) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
-    if (!order.second_stage_payment_link) {
-      jsonResponse(response, 400, { error: 'Cannot mark second-stage paid without a payment link.' });
-      return true;
-    }
-
-    const patchBody = {
-      second_stage_status: 'paid',
-      second_stage_paid_at: new Date().toISOString()
-    };
-
-    const updated = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`, {
-      method: 'PATCH',
-      prefer: 'return=representation',
-      body: patchBody,
-      timeoutMs: 15000
-    });
-    if (!updated.ok) {
-      const err = await updated.json().catch(() => null);
-      jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'Second-stage payment could not be marked paid.' });
-      return true;
-    }
-    const updatedRows = await updated.json();
-    if (order.second_stage_status !== 'paid') {
-      await createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been confirmed. Our team will continue processing your order.');
-    }
-    jsonResponse(response, 200, { order: updatedRows?.[0] || null });
-  } catch (error) {
-    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Failed to mark second-stage payment paid.' });
-  }
+async function handleAdminMarkSecondStageUnpaid(request, response) {
+  jsonResponse(response, 410, { error: 'Verified payments cannot be manually reversed. Use the official refund process if a refund is required.' });
   return true;
 }
 
@@ -2780,6 +2747,18 @@ async function handleDtcReference(request, response) {
 }
 
 async function handleApi(request, response, url) {
+  if (url.pathname === '/api/webhooks/razorpay') return handleRazorpayWebhook(request, response, {
+    webhookSecret: razorpayWebhookSecret,
+    serviceRoleAvailable: Boolean(supabaseServiceRoleKey),
+    razorpayConfigured: hasRazorpayConfig(),
+    serviceToken,
+    supabaseRequest,
+    razorpayApi,
+    paymentProof,
+    createCustomerOrderNotification,
+    triggerNotificationWorker,
+    jsonResponse
+  });
   if (url.pathname === '/api/dtc-reference') return handleDtcReference(request, response);
   if (url.pathname === '/api/health') { jsonResponse(response, 200, { configured: hasSafeSupabaseConfig, paymentConfigured: paymentsConfigured(), paymentReadiness: paymentReadinessChecks() }); return true; }
   if (url.pathname === '/api/site-content') return handlePublicSiteContent(request, response);
