@@ -569,7 +569,7 @@
   if (!dialog) return;
   setupCustomerDashboard();
   // Refresh private replies when the customer returns to the page; no background polling or new storage is required.
-  const refreshMemberInboxOnReturn=()=>{if(dialog.open&&session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}};
+  const refreshMemberInboxOnReturn=()=>{if(session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}};
   window.addEventListener('focus',refreshMemberInboxOnReturn);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMemberInboxOnReturn();});
   const form = document.querySelector('#auth-form');
