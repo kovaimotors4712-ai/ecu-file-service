@@ -104,13 +104,16 @@
     // conflict. Checkout callers may proceed only provisionally: the server's
     // staging endpoint re-downloads and verifies the exact size and SHA-256
     // (and validates both Airbag photo signatures) before payment can begin.
-    const verifiedLaterDuplicate = allowExisting && response.status === 400 &&
-      result?.code === 'KeyAlreadyExists' &&
-      result?.error === 'Duplicate' &&
-      result?.message === 'The resource already exists' &&
-      String(result?.statusCode) === '409';
-    if (!response.ok && response.status !== 409 && !verifiedLaterDuplicate) throw new Error(result?.message || result?.error || `File upload failed (${response.status})`);
-    return result || { duplicate: response.status === 409 || verifiedLaterDuplicate };
+    const verifiedLaterDuplicate = allowExisting && (
+      response.status === 409 ||
+      (response.status === 400 &&
+        result?.code === 'KeyAlreadyExists' &&
+        result?.error === 'Duplicate' &&
+        result?.message === 'The resource already exists' &&
+        String(result?.statusCode) === '409')
+    );
+    if (!response.ok && !verifiedLaterDuplicate) throw new Error(result?.message || result?.error || `File upload failed (${response.status})`);
+    return result || { duplicate: verifiedLaterDuplicate };
   }
   async function download(bucketPath) {
     const token = await accessToken();
