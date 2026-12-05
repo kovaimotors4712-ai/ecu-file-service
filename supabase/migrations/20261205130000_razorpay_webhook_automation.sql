@@ -114,7 +114,8 @@ begin
   end if;
 
   if v_intent.status not in ('FILE_STAGED','PAYMENT_PENDING')
-     or v_intent.expires_at <= now()
+     or coalesce(p_paid_at, now()) > v_intent.expires_at
+     or coalesce(p_paid_at, now()) > now() + interval '5 minutes'
      or v_intent.payment_status <> 'PENDING' then
     raise exception 'Checkout intent is not payable' using errcode='40900';
   end if;
