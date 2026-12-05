@@ -730,3 +730,7 @@
   .admin-software-customer-folder>summary{flex-direction:column;align-items:flex-start}
   .admin-software-customer-folder .admin-customer-folder-count{white-space:normal}
 }
+
+
+/* Keep the admin-only software order status selector accessible. */
+.admin-software-request-fields>label:first-child{display:grid!important}
