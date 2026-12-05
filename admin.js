@@ -47,6 +47,7 @@
       .on('postgres_changes',{event:'*',schema:'public',table:'orders'},function(){loadOrders();})
       .on('postgres_changes',{event:'*',schema:'public',table:'order_files'},function(){loadOrders();})
       .on('postgres_changes',{event:'*',schema:'public',table:'order_attachments'},function(){loadOrders();})
+      .on('postgres_changes',{event:'*',schema:'public',table:'notifications'},function(){loadOrders();})
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'order_messages'},function(){refreshAdminMessageNotifications();})
       .subscribe();
   }
@@ -137,6 +138,13 @@
     });
   });
 
+  function getEffectiveOrderStatus(order){
+    const notice=(Array.isArray(adminOrderNotifications)?adminOrderNotifications:[])
+      .filter(function(item){return item.order_id===order.id&&/^(Revision Requested|Revision In Progress|Updated File Delivered):/.test(String(item.message||''));})
+      .sort(function(a,b){return new Date(b.created_at||0)-new Date(a.created_at||0);})[0];
+    return notice?.message.match(/^(Revision Requested|Revision In Progress|Updated File Delivered):/)?.[1]||order.status;
+  }
+
   function renderOrders(){
     const list=document.querySelector('#order-list');
     const query=(searchInput?.value||'').toLowerCase().trim();
@@ -165,12 +173,12 @@
 
       if(statusVal!=='all'){
         if(statusVal==='New'){
-          if(order.status!=='New')return false;
+          if(getEffectiveOrderStatus(order)!=='New')return false;
         }else if(statusVal==='Payment Pending'){
-          if(order.status!=='Payment Pending'&&order.payment_status!=='PENDING')return false;
+          if(getEffectiveOrderStatus(order)!=='Payment Pending'&&order.payment_status!=='PENDING')return false;
         }else if(statusVal==='Processing'){
-          if(!['File Review','Processing'].includes(order.status))return false;
-        }else if(order.status!==statusVal){
+          if(!['File Review','Processing'].includes(getEffectiveOrderStatus(order)))return false;
+        }else if(getEffectiveOrderStatus(order)!==statusVal){
           return false;
         }
       }
@@ -210,14 +218,13 @@
 
       const compactTitle=[order.vehicle_year,order.vehicle_brand,order.vehicle_model].filter(Boolean).join(' ')||'Vehicle details unavailable';
       const shortId=String(order.id||'').slice(0,8).toUpperCase();
-      const revisionNotice=(Array.isArray(adminOrderNotifications)?adminOrderNotifications:[]).filter(function(item){return item.order_id===order.id&&/^(Revision Requested|Revision In Progress|Updated File Delivered):/.test(String(item.message||''));}).sort(function(a,b){return new Date(b.created_at||0)-new Date(a.created_at||0);})[0];
-      const displayStatus=revisionNotice?.message.match(/^(Revision Requested|Revision In Progress|Updated File Delivered):/)?.[1]||order.status;
+      const displayStatus=getEffectiveOrderStatus(order);
       const originalLabel=originalFile?'Original file ready':'Original file missing';
       const resultLabel=processedFile?'Result ready':'Result pending';
       return '<details class="admin-order-detail">'+
         '<summary class="admin-order-summary">'+
           '<span class="admin-order-summary-main"><b>'+escape(compactTitle)+'</b><small>ORDER '+escape(shortId)+' · '+escape(new Date(order.created_at).toLocaleDateString('en-IN'))+'</small></span>'+
-          '<span class="admin-order-summary-meta"><span class="admin-status-badge">'+escape(order.status)+'</span><small>'+escape(originalLabel)+' · '+escape(resultLabel)+'</small></span>'+
+          '<span class="admin-order-summary-meta"><span class="admin-status-badge">'+escape(displayStatus)+'</span><small>'+escape(originalLabel)+' · '+escape(resultLabel)+'</small></span>'+
           '<span class="admin-order-summary-toggle" aria-hidden="true">Open</span>'+
         '</summary>'+
         '<article class="admin-order" data-order-id="'+escape(order.id)+'">'+
@@ -227,7 +234,7 @@
             '<h2>'+escape(order.vehicle_year?(order.vehicle_year+' '):'')+escape(order.vehicle_brand)+' '+escape(order.vehicle_model)+'</h2>'+
             '<time>'+escape(new Date(order.created_at).toLocaleString())+'</time>'+
           '</div>'+
-          '<span class="admin-status-badge">'+escape(order.status)+'</span>'+
+          '<span class="admin-status-badge">'+escape(displayStatus)+'</span>'+
         '</div>'+
         '<div class="admin-order-grid">'+
           '<div><small>CUSTOMER</small><b>'+escape(order.contact_name)+' · '+escape(order.contact_phone)+'<br>'+escape(order.contact_email||'')+'</b></div>'+
