@@ -653,6 +653,11 @@ test('Razorpay webhook migration preserves AIRBAG validation and both private ph
   assert.match(migration, /efsi\.razorpay_second_stage_verified/);
   assert.match(migration, /current_setting\('role', true\)/);
   assert.match(migration, /grant execute on function public\.efsi_finalize_second_stage_payment_webhook/);
+  assert.match(migration, /security invoker/);
+  assert.match(migration, /p_payment_link_id is null/);
+  assert.match(migration, /p_payment_id is null/);
+  assert.match(migration, /get diagnostics v_rows = row_count/);
+  assert.equal((migration.match(/\\bcommit;/gi) || []).length, 1);
 });
 
 test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
