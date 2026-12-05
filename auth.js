@@ -100,8 +100,11 @@
     });
     const raw = await response.text();
     let result; try { result = raw ? JSON.parse(raw) : null; } catch { result = raw; }
-    if (!response.ok && response.status !== 409) throw new Error(result?.message || result?.error || `File upload failed (${response.status})`);
-    return result || { duplicate: response.status === 409 };
+    const duplicateObject = response.status === 409 || /(?:source|resource) already exists/i.test(String(result?.message || result?.error || ''));
+    if (!response.ok && !duplicateObject) throw new Error(result?.message || result?.error || `File upload failed (${response.status})`);
+    // A retry may encounter an object uploaded by the same saved checkout. The server
+    // verifies the original-file and Airbag-photo hashes during staging before payment.
+    return duplicateObject ? { ...(result && typeof result === 'object' ? result : {}), duplicate: true } : (result || {});
   }
   async function download(bucketPath) {
     const token = await accessToken();
