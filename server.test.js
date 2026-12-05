@@ -1252,6 +1252,45 @@ test('admin can upload/register a processed file, then complete the order', asyn
   assert.ok(notifications.some(item=>/ready for download/i.test(item.message)));
 });
 
+test('file revisions preserve Completed and require a new processed file for each delivery', async () => {
+  const created = await paidRazorpayIntent();
+  const orderId = created.verify.payload.orderId;
+  const firstPath = `${customerId}/${orderId}/processed/first-result.bin`;
+  state.objects.set(firstPath, 'first processed file');
+  const firstFile = await call('/api/supabase/rest/v1/order_files', { method:'POST', token:tokens.admin, body:{ order_id:orderId, owner_id:customerId, kind:'processed', bucket_id:'private-ecu-files', object_path:firstPath, original_name:'first-result.bin', mime_type:'application/octet-stream', size_bytes:10, uploaded_by:adminId } });
+  assert.equal(firstFile.response.status, 201);
+  const completed = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Completed' } });
+  assert.equal(completed.response.status, 200);
+
+  const requested = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Revision Requested' } });
+  assert.equal(requested.response.status, 200);
+  assert.equal(state.orders.get(orderId).status, 'Completed');
+  const inProgress = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Revision In Progress' } });
+  assert.equal(inProgress.response.status, 200);
+  assert.equal(state.orders.get(orderId).status, 'Completed');
+
+  const premature = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Updated File Delivered' } });
+  assert.equal(premature.response.status, 409);
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const secondPath = `${customerId}/${orderId}/processed/revision-2.bin`;
+  state.objects.set(secondPath, 'revised processed file');
+  const secondFile = await call('/api/supabase/rest/v1/order_files', { method:'POST', token:tokens.admin, body:{ order_id:orderId, owner_id:customerId, kind:'processed', bucket_id:'private-ecu-files', object_path:secondPath, original_name:'revision-2.bin', mime_type:'application/octet-stream', size_bytes:12, uploaded_by:adminId } });
+  assert.equal(secondFile.response.status, 201);
+  const delivered = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Updated File Delivered' } });
+  assert.equal(delivered.response.status, 200);
+  assert.equal(delivered.payload.revisionStatus, 'Updated File Delivered');
+  assert.equal(state.orders.get(orderId).status, 'Completed');
+  assert.equal([...state.orderFiles.values()].filter(file => file.order_id === orderId && file.kind === 'processed').length, 2);
+  assert.ok([...state.notifications.values()].some(item => item.order_id === orderId && /^Updated File Delivered:/.test(item.message)));
+});
+
+test('admin and customer order views choose the newest processed file', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  const authSource = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(adminSource, /files\.filter\(function\(f\)\{return f\.kind==='processed';\}\)\.sort\(function\(a,b\)\{return new Date\(b\.created_at\|\|0\)-new Date\(a\.created_at\|\|0\);\}\)\[0\]/);
+  assert.match(authSource, /files\.filter\(file => file\.kind === 'processed'[\s\S]*?\.sort\(\(a,b\) => new Date\(b\.created_at \|\| 0\)\.getTime\(\) - new Date\(a\.created_at \|\| 0\)\.getTime\(\)\)/);
+});
+
 test('processed-file notification is admin-only and appears only after a registered processed file exists', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
