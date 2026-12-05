@@ -159,9 +159,12 @@ async function handlePaymentLinkPaid(deps, event) {
     const orderId = String(notes.order_id || '');
     if (!/^[0-9a-f-]{36}$/i.test(orderId)) throw new Error('Second-stage order reference is invalid.');
     const found = await rows(deps, 'orders',
-      'select=id,customer_id,status,second_stage_status,second_stage_amount,second_stage_payment_link_id,payment_status&id=eq.' + encodeURIComponent(orderId) + '&limit=1');
+      'select=id,customer_id,status,second_stage_status,second_stage_amount,second_stage_payment_link,second_stage_payment_link_id,payment_status&id=eq.' + encodeURIComponent(orderId) + '&limit=1');
     const order = found[0];
-    if (!order || order.second_stage_payment_link_id !== linkId ||
+    const legacyLinkMatch = Boolean(order && !order.second_stage_payment_link_id && order.second_stage_payment_link &&
+      [link.short_url, link.url].filter(Boolean).includes(order.second_stage_payment_link));
+    if (!order || (order.second_stage_payment_link_id !== linkId && !legacyLinkMatch) ||
+        String(link.notes?.order_id || '') !== orderId ||
         String(order.payment_status).toUpperCase() !== 'PAID' ||
         Number(order.second_stage_amount) !== Number(link.amount)) throw new Error('Payment Link does not match the saved second-stage order.');
     if (order.second_stage_status === 'paid') {
@@ -177,7 +180,8 @@ async function handlePaymentLinkPaid(deps, event) {
     if (order.status !== 'Possible' || order.second_stage_status !== 'pending') throw new Error('Second-stage payment is not awaiting payment for this order.');
     const saved = await patch(deps, 'orders', 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible&second_stage_status=eq.pending&second_stage_payment_link_id=eq.' + encodeURIComponent(linkId), {
       second_stage_status: 'paid', second_stage_paid_at: new Date().toISOString(),
-      second_stage_razorpay_payment_id: paymentId
+      second_stage_razorpay_payment_id: paymentId,
+      second_stage_payment_link_id: linkId
     });
     if (Array.isArray(saved) && saved.length) {
       const moved = await patch(deps, 'orders', 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible', { status: 'Processing' });
