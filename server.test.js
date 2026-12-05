@@ -3544,7 +3544,8 @@ test('Airbag checkout accepts only the exact existing-object conflict before ser
   const auth = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(auth, /allowExisting && \(/);
+  assert.match(auth, /verifiedLaterDuplicate = allowExisting &&\s*\(response\.status === 400 \|\| response\.status === 409\)/);
+  assert.match(auth, /isExactExistingObjectConflict =\s*result\?\.code === 'KeyAlreadyExists'/);
   assert.match(auth, /response\.status === 409/);
   assert.match(auth, /response\.status === 400/);
   assert.match(auth, /result\?\.code === 'KeyAlreadyExists'/);
