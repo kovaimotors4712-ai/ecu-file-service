@@ -18,7 +18,8 @@ create table if not exists public.razorpay_webhook_events (
   attempts integer not null default 1 check (attempts between 1 and 100),
   last_error text check (last_error is null or char_length(last_error) <= 400),
   received_at timestamptz not null default now(),
-  processed_at timestamptz
+  processed_at timestamptz,
+  processing_started_at timestamptz
 );
 alter table public.razorpay_webhook_events enable row level security;
 revoke all on public.razorpay_webhook_events from public, anon, authenticated;
