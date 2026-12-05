@@ -3186,7 +3186,7 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
         return response(200,row?[{...row}]:[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
-        const row=JSON.parse(options.body);
+        const row=(typeof options.body === 'string' ? JSON.parse(options.body) : options.body);
         if(ledger.has(row.event_id))return response(409,{message:'duplicate'});
         ledger.set(row.event_id,{...row});
         return response(201,[]);
@@ -3199,12 +3199,12 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
         if(expectedStatus&&row.status!==expectedStatus)return response(200,[]);
         const expectedStarted=url.searchParams.get('processing_started_at')?.replace(/^eq\./,'');
         if(expectedStarted&&row.processing_started_at!==expectedStarted)return response(200,[]);
-        Object.assign(row,JSON.parse(options.body));
+        Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
         return response(200,[{...row}]);
       }
       if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
       if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){
-        Object.assign(software,JSON.parse(options.body));
+        Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
         return response(200,[{...software}]);
       }
       throw new Error('Unexpected Supabase test route: '+route);
@@ -3266,17 +3266,17 @@ test('Razorpay webhook failed event can be retried after the provider confirms t
         return response(200,row?[{...row}]:[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
-        const row=JSON.parse(options.body);ledger.set(row.event_id,{...row});return response(201,[]);
+        const row=(typeof options.body === 'string' ? JSON.parse(options.body) : options.body);ledger.set(row.event_id,{...row});return response(201,[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
         const id=url.searchParams.get('event_id')?.replace(/^eq\./,'');const row=ledger.get(id);
         if(!row)return response(200,[]);
         const status=url.searchParams.get('status')?.replace(/^eq\./,'');
         if(status&&row.status!==status)return response(200,[]);
-        Object.assign(row,JSON.parse(options.body));return response(200,[{...row}]);
+        Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...row}]);
       }
       if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='GET')return response(200,[{...software}]);
-      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){Object.assign(software,JSON.parse(options.body));return response(200,[{...software}]);}
+      if(url.pathname==='/rest/v1/forum_customer_requests'&&method==='PATCH'){Object.assign(software,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...software}]);}
       throw new Error('Unexpected test route: '+route);
     },
     razorpayApi:async(path)=>{
