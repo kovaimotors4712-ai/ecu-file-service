@@ -75,7 +75,7 @@ begin
   if v_customer_id is null then
     raise exception 'Authentication required' using errcode='42501';
   end if;
-  if p_payment_provider not in ('razorpay','paypal') then
+  if p_payment_provider <> 'razorpay' then
     raise exception 'Unsupported payment provider' using errcode='22023';
   end if;
   if p_amount_paise is null or p_amount_paise < 1 or p_amount_paise > 100000000 then
