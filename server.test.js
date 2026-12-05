@@ -3233,7 +3233,7 @@ test('Razorpay payment_link.paid webhook verifies amount, updates software statu
   });
   const first={};
   await handleRazorpayWebhook(makeRequest(),first,deps);
-  assert.equal(first.status,200);
+  assert.equal(first.status,200,JSON.stringify(first.body));
   assert.equal(first.body.processed,true);
   assert.equal(software.software_status,'paid');
   assert.equal(software.status,'in_review');
@@ -3289,7 +3289,8 @@ test('Razorpay webhook failed event can be retried after the provider confirms t
   };
   const makeRequest=()=>({method:'POST',headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},async *[Symbol.asyncIterator](){yield raw;}});
   const failed={};await handleRazorpayWebhook(makeRequest(),failed,deps);
-  assert.equal(failed.status,500);
+  assert.equal(failed.status,500,JSON.stringify(failed.body));
+  assert.ok(ledger.has(eventId),JSON.stringify(failed.body));
   assert.equal(ledger.get(eventId).status,'failed');
   linkAmount=15000;
   const retried={};await handleRazorpayWebhook(makeRequest(),retried,deps);
