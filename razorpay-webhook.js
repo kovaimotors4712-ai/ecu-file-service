@@ -162,17 +162,28 @@ async function handlePaymentLinkPaid(deps, event) {
       'select=id,customer_id,status,second_stage_status,second_stage_amount,second_stage_payment_link_id,payment_status&id=eq.' + encodeURIComponent(orderId) + '&limit=1');
     const order = found[0];
     if (!order || order.second_stage_payment_link_id !== linkId ||
-        order.status !== 'Possible' || String(order.payment_status).toUpperCase() !== 'PAID' ||
+        String(order.payment_status).toUpperCase() !== 'PAID' ||
         Number(order.second_stage_amount) !== Number(link.amount)) throw new Error('Payment Link does not match the saved second-stage order.');
-    if (order.second_stage_status === 'paid') return;
-    if (order.second_stage_status !== 'pending') throw new Error('Second-stage payment is not awaiting payment for this order.');
+    if (order.second_stage_status === 'paid') {
+      if (order.status === 'Possible') {
+        const moved = await patch(deps, 'orders', 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible', { status: 'Processing' });
+        if (Array.isArray(moved) && moved.length) {
+          await deps.createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been received and verified. Your file is now in Processing.');
+          if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Second-stage payment verified by Razorpay; order moved to Processing: ' + orderId + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
+        }
+      }
+      return;
+    }
+    if (order.status !== 'Possible' || order.second_stage_status !== 'pending') throw new Error('Second-stage payment is not awaiting payment for this order.');
     const saved = await patch(deps, 'orders', 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible&second_stage_status=eq.pending&second_stage_payment_link_id=eq.' + encodeURIComponent(linkId), {
       second_stage_status: 'paid', second_stage_paid_at: new Date().toISOString(),
       second_stage_razorpay_payment_id: paymentId
     });
     if (Array.isArray(saved) && saved.length) {
-      await deps.createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been received and verified. Our team will continue processing your order.');
-      if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Second-stage payment verified by Razorpay for order ' + orderId + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
+      const moved = await patch(deps, 'orders', 'id=eq.' + encodeURIComponent(orderId) + '&status=eq.Possible', { status: 'Processing' });
+      if (!Array.isArray(moved) || !moved.length) throw new Error('Payment is verified, but the order could not be moved to Processing yet.');
+      await deps.createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been received and verified. Your file is now in Processing.');
+      if (deps.sendTelegramAdminMessage) await deps.sendTelegramAdminMessage('Second-stage payment verified by Razorpay; order moved to Processing: ' + orderId + ' (' + (Number(link.amount) / 100).toFixed(2) + ' INR).').catch(() => {});
     }
     return;
   }
