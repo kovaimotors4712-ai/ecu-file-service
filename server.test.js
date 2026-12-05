@@ -641,6 +641,16 @@ test('Razorpay webhook signature uses the exact raw request bytes and rejects ta
   assert.equal(verifySignature(raw, 'invalid', process.env.RAZORPAY_WEBHOOK_SECRET), false);
 });
 
+test('Razorpay webhook migration preserves AIRBAG validation and both private photo attachments', () => {
+  const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261205130000_razorpay_webhook_automation.sql'), 'utf8');
+  assert.match(migration, /p_payment_proof is null/);
+  assert.match(migration, /v_category = 'AIRBAG'/);
+  assert.match(migration, /module_details/);
+  assert.match(migration, /'module_photo'/);
+  assert.match(migration, /'part_number_photo'/);
+  assert.match(migration, /from storage\.objects/);
+});
+
 test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
   const result = await call('/api/webhooks/razorpay', {
     method: 'POST', body: { event: 'payment.captured', payload: {} },
