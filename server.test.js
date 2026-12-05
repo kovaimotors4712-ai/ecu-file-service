@@ -2577,6 +2577,11 @@ test('forum and airbag public pages include home-to-page breadcrumb structured d
 
 
 
+test('malformed request targets return 400 instead of restarting the server', () => {
+  const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(server, /let requestUrl;\s*try\s*\{\s*requestUrl = new URL\(request\.url, 'http:\/\/localhost'\);\s*\} catch \{\s*response\.writeHead\(400, \{ 'Cache-Control': 'no-store' \}\)\.end\('Bad request'\);\s*return;/);
+});
+
 test('admin dashboard validates its access token and loads sections independently', () => {
   const admin = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
