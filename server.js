@@ -833,14 +833,72 @@ async function handleAdminStatus(request, response) {
     if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
     const body = await readJson(request);
     if (!/^[0-9a-f-]{36}$/i.test(String(body?.orderId || ''))) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
-    const statuses = ['New', 'File Review', 'Processing', 'Possible', 'Not Possible', 'Completed', 'Cancelled', 'Payment Pending'];
+    const revisionStatuses = ['Revision Requested', 'Revision In Progress', 'Updated File Delivered'];
+    const statuses = ['New', 'File Review', 'Processing', 'Possible', 'Not Possible', 'Completed', 'Cancelled', 'Payment Pending', ...revisionStatuses];
     if (!statuses.includes(body?.status)) { jsonResponse(response, 400, { error: 'Invalid order status.' }); return true; }
     const orderId = String(body.orderId);
-    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status`, { timeoutMs: 15000 });
+    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,updated_at`, { timeoutMs: 15000 });
     if (!responseDb.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await responseDb.json();
     const current = rows?.[0];
     if (!current) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
+
+    // Revision progress is stored as customer notifications, not by changing the
+    // original order status. This preserves the first Completed delivery and avoids
+    // the database's intentional status-transition guard.
+    if (revisionStatuses.includes(body.status)) {
+      if (current.status !== 'Completed') {
+        jsonResponse(response, 409, { error: 'A revision can only be started after the original order is Completed.' });
+        return true;
+      }
+      const [notificationResponse, fileResponse] = await Promise.all([
+        supabaseRequest(admin.token, `rest/v1/notifications?select=message,created_at&order_id=eq.${encodeURIComponent(orderId)}&order=created_at.desc&limit=100`, { timeoutMs: 15000 }),
+        supabaseRequest(admin.token, `rest/v1/order_files?select=id,created_at&order_id=eq.${encodeURIComponent(orderId)}&owner_id=eq.${encodeURIComponent(current.customer_id)}&kind=eq.processed&order=created_at.desc&limit=100`, { timeoutMs: 15000 })
+      ]);
+      if (!notificationResponse.ok || !fileResponse.ok) {
+        jsonResponse(response, 502, { error: 'Revision history or uploaded files could not be checked. Please retry.' });
+        return true;
+      }
+      const notificationRows = await notificationResponse.json();
+      const fileRows = await fileResponse.json();
+      const latestRevision = (Array.isArray(notificationRows) ? notificationRows : [])
+        .filter(item => /^(Revision Requested|Revision In Progress|Updated File Delivered):/.test(String(item.message || '')))
+        .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())[0] || null;
+      const latestRevisionState = latestRevision?.message.match(/^(Revision Requested|Revision In Progress|Updated File Delivered):/)?.[1] || null;
+      const latestFile = (Array.isArray(fileRows) ? fileRows : [])
+        .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())[0] || null;
+      const revisionMessages = {
+        'Revision Requested': 'Revision Requested: We have received your file modification request. Our team will review the requested changes.',
+        'Revision In Progress': 'Revision In Progress: Our team is working on the requested file corrections.',
+        'Updated File Delivered': 'Updated File Delivered: Your revised ECU file is ready. Open My Account → My Orders to download the latest version.'
+      };
+      if (body.status === 'Revision Requested') {
+        if (!latestFile) { jsonResponse(response, 409, { error: 'The original processed file is missing. Upload the original result before starting a revision.' }); return true; }
+        if (latestRevisionState && latestRevisionState !== 'Updated File Delivered') {
+          jsonResponse(response, 409, { error: 'This order already has a revision in progress.' });
+          return true;
+        }
+      } else if (body.status === 'Revision In Progress') {
+        if (latestRevisionState !== 'Revision Requested') {
+          jsonResponse(response, 409, { error: 'Set Revision Requested before moving the order to Revision In Progress.' });
+          return true;
+        }
+      } else {
+        if (latestRevisionState !== 'Revision In Progress') {
+          jsonResponse(response, 409, { error: 'Set Revision In Progress and upload the revised file before marking it delivered.' });
+          return true;
+        }
+        if (!latestFile || new Date(latestFile.created_at || 0).getTime() <= new Date(latestRevision.created_at || 0).getTime()) {
+          jsonResponse(response, 409, { error: 'Upload the new revised file after setting Revision In Progress, then mark it Updated File Delivered.' });
+          return true;
+        }
+      }
+      const saved = await createCustomerOrderNotification(current.customer_id, orderId, revisionMessages[body.status]);
+      if (!saved) { jsonResponse(response, 503, { error: 'The revision status could not be saved. Please check server notification configuration.' }); return true; }
+      jsonResponse(response, 200, { order: current, revisionStatus: body.status });
+      return true;
+    }
+
     if (body.status === 'Completed') {
       const files = await supabaseRequest(admin.token, `rest/v1/order_files?select=id&order_id=eq.${encodeURIComponent(orderId)}&kind=eq.processed&limit=1`, { timeoutMs: 15000 });
       if (!files.ok || (await files.json()).length === 0) { jsonResponse(response, 409, { error: 'Upload a processed file before marking the order Completed.' }); return true; }

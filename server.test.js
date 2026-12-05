@@ -1252,6 +1252,45 @@ test('admin can upload/register a processed file, then complete the order', asyn
   assert.ok(notifications.some(item=>/ready for download/i.test(item.message)));
 });
 
+test('file revisions preserve Completed and require a new processed file for each delivery', async () => {
+  const created = await paidRazorpayIntent();
+  const orderId = created.verify.payload.orderId;
+  const firstPath = `${customerId}/${orderId}/processed/first-result.bin`;
+  state.objects.set(firstPath, 'first processed file');
+  const firstFile = await call('/api/supabase/rest/v1/order_files', { method:'POST', token:tokens.admin, body:{ order_id:orderId, owner_id:customerId, kind:'processed', bucket_id:'private-ecu-files', object_path:firstPath, original_name:'first-result.bin', mime_type:'application/octet-stream', size_bytes:10, uploaded_by:adminId } });
+  assert.equal(firstFile.response.status, 201);
+  const completed = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Completed' } });
+  assert.equal(completed.response.status, 200);
+
+  const requested = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Revision Requested' } });
+  assert.equal(requested.response.status, 200);
+  assert.equal(state.orders.get(orderId).status, 'Completed');
+  const inProgress = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Revision In Progress' } });
+  assert.equal(inProgress.response.status, 200);
+  assert.equal(state.orders.get(orderId).status, 'Completed');
+
+  const premature = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Updated File Delivered' } });
+  assert.equal(premature.response.status, 409);
+  await new Promise(resolve => setTimeout(resolve, 15));
+  const secondPath = `${customerId}/${orderId}/processed/revision-2.bin`;
+  state.objects.set(secondPath, 'revised processed file');
+  const secondFile = await call('/api/supabase/rest/v1/order_files', { method:'POST', token:tokens.admin, body:{ order_id:orderId, owner_id:customerId, kind:'processed', bucket_id:'private-ecu-files', object_path:secondPath, original_name:'revision-2.bin', mime_type:'application/octet-stream', size_bytes:12, uploaded_by:adminId } });
+  assert.equal(secondFile.response.status, 201);
+  const delivered = await call('/api/admin/orders/status', { method:'POST', token:tokens.admin, body:{ orderId, status:'Updated File Delivered' } });
+  assert.equal(delivered.response.status, 200);
+  assert.equal(delivered.payload.revisionStatus, 'Updated File Delivered');
+  assert.equal(state.orders.get(orderId).status, 'Completed');
+  assert.equal([...state.orderFiles.values()].filter(file => file.order_id === orderId && file.kind === 'processed').length, 2);
+  assert.ok([...state.notifications.values()].some(item => item.order_id === orderId && /^Updated File Delivered:/.test(item.message)));
+});
+
+test('admin and customer order views choose the newest processed file', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+  const authSource = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
+  assert.match(adminSource, /files\.filter\(function\(f\)\{return f\.kind==='processed';\}\)\.sort\(function\(a,b\)\{return new Date\(b\.created_at\|\|0\)-new Date\(a\.created_at\|\|0\);\}\)\[0\]/);
+  assert.match(authSource, /files\.filter\(file => file\.kind === 'processed'[\s\S]*?\.sort\(\(a,b\) => new Date\(b\.created_at \|\| 0\)\.getTime\(\) - new Date\(a\.created_at \|\| 0\)\.getTime\(\)\)/);
+});
+
 test('processed-file notification is admin-only and appears only after a registered processed file exists', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
@@ -1737,7 +1776,7 @@ test('SEO: duplicate /index.html homepage permanently redirects to the canonical
 
 test('regression test: index.html references auth.js with version parameter and server serves static assets correctly', async () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('auth.js?v=20261203-member-updates'));
+  assert.ok(indexHtml.includes('auth.js?v=20261205-file-revision-latest-result'));
   assert.ok(indexHtml.includes('app.js?v=20261025-homepage-order'));
   assert.ok(indexHtml.includes('supabase.js?v=ba583d0'));
 });
@@ -1919,9 +1958,9 @@ test('payment finalization and notification failures are visible in safe operati
 test('updated customer and admin scripts use cache-busted recovery assets', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261203-member-updates/);
+  assert.match(indexSource, /auth\.js\?v=20261205-file-revision-latest-result/);
   assert.match(indexSource, /app\.js\?v=20261025-homepage-order/);
-  assert.ok(adminSource.includes('auth.js?v=20261205-admin-data-guard'));
+  assert.ok(adminSource.includes('auth.js?v=20261205-file-revision-workflow'));
 });
 
 test('saved checkout shows immediate payment-check feedback and bounded recovery timeouts', () => {
@@ -1934,7 +1973,7 @@ test('saved checkout shows immediate payment-check feedback and bounded recovery
   assert.match(authSource, /Loading the saved checkout timed out/);
   assert.match(authSource, /No new payment was started/);
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261203-member-updates/);
+  assert.match(indexSource, /auth\.js\?v=20261205-file-revision-latest-result/);
 });
 test('second-stage trigger permits normal first-stage paid-order inserts with default pending state', () => {
   const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261017_fix_second_stage_insert_guard.sql'), 'utf8');
@@ -2325,7 +2364,7 @@ test('admin controls enforce readable contrast and cache-busted current assets',
   assert.match(adminCss, /#site-content-list \.button-ghost[\s\S]*?opacity:1 !important/);
   assert.match(adminCss, /button:disabled[\s\S]*?opacity:1 !important/);
   assert.match(adminHtml, /admin\.css\?v=20261204-admin-inbox-workspace/);
-  assert.ok(adminHtml.includes('admin.js?v=20261205-independent-admin-load'));
+  assert.ok(adminHtml.includes('admin.js?v=20261205-file-revision-workflow'));
   assert.match(adminJs, /<details class=\"admin-order-detail\">/);
   assert.match(adminJs, /admin-order-summary-meta/);
   assert.match(adminCss, /\.admin-order-detail>summary/);
@@ -2356,7 +2395,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
   assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
   assert.match(html, /styles\.css\?v=20261204-homepage-conversion/);
-  assert.match(html, /auth\.js\?v=20261203-member-updates/);
+  assert.match(html, /auth\.js\?v=20261205-file-revision-latest-result/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /software_payment_link_id is not null/);
   assert.match(migration, /Use Hide from history instead/);
@@ -2400,7 +2439,7 @@ test('customer account hides sign-in controls after successful login and shows s
   assert.match(customer, /You’re signed in/);
   assert.match(customer, /My account · Signed in/);
   assert.match(customer, /Account confirmed\. You’re signed in and can view your orders below\./);
-  assert.match(html, /auth\.js\?v=20261203-member-updates/);
+  assert.match(html, /auth\.js\?v=20261205-file-revision-latest-result/);
 });
 
 
@@ -2589,8 +2628,8 @@ test('admin dashboard validates its access token and loads sections independentl
   assert.match(admin, /administrator session could not be refreshed/i);
   assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
   assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
-  assert.match(html, /auth\.js\?v=20261205-admin-data-guard/);
-  assert.match(html, /admin\.js\?v=20261205-independent-admin-load/);
+  assert.match(html, /auth\.js\?v=20261205-file-revision-workflow/);
+  assert.match(html, /admin\.js\?v=20261205-file-revision-workflow/);
 });
 
 test('admin dashboard separates software orders and identifies the requesting member', () => {

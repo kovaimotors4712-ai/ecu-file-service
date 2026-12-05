@@ -187,13 +187,13 @@
       return;
     }
 
-    const statuses=['New','File Review','Processing','Possible','Not Possible','Completed','Cancelled','Payment Pending'];
+    const statuses=['File Review','Processing','Possible','Not Possible','Completed','Cancelled','Payment Pending','Revision Requested','Revision In Progress','Updated File Delivered'];
 
     function renderOrderCard(order){
       const services=(order.selected_services||[]).join(', ');
       const files=order.order_files||[];
       const originalFile=files.find(function(f){return f.kind==='original';});
-      const processedFile=files.find(function(f){return f.kind==='processed';});
+      const processedFile=files.filter(function(f){return f.kind==='processed';}).sort(function(a,b){return new Date(b.created_at||0)-new Date(a.created_at||0);})[0];
       const module=order.category==='ECU'?[order.ecu_manufacturer,order.ecu_model].filter(Boolean).join(' · ')||'Not specified':order.category==='AIRBAG'?(order.module_details||'Not specified'):'Historical dashboard order';
       const attachments=Array.isArray(order.order_attachments)?order.order_attachments:[];
       const photoRows=attachments.map(function(att){const label=att.kind==='module_photo'?'AIRBAG MODULE PHOTO':'PART-NUMBER PHOTO';return '<div class="admin-airbag-attachment"><div class="admin-file-info"><span>'+label+'</span><b>'+escape(att.original_name)+' ('+Math.max(1,Math.round((att.size_bytes||0)/1024))+' KB)</b></div><img class="admin-airbag-photo" data-photo-path="'+escape(att.object_path)+'" alt="'+escape(label)+'" loading="lazy"><div class="admin-file-actions"><button class="button button-ghost" type="button" data-admin-download="true" data-object-path="'+escape(att.object_path)+'" data-file-name="'+escape(att.original_name)+'">Download Photo</button></div></div>';}).join('');
@@ -202,6 +202,8 @@
 
       const compactTitle=[order.vehicle_year,order.vehicle_brand,order.vehicle_model].filter(Boolean).join(' ')||'Vehicle details unavailable';
       const shortId=String(order.id||'').slice(0,8).toUpperCase();
+      const revisionNotice=(Array.isArray(adminOrderNotifications)?adminOrderNotifications:[]).filter(function(item){return item.order_id===order.id&&/^(Revision Requested|Revision In Progress|Updated File Delivered):/.test(String(item.message||''));}).sort(function(a,b){return new Date(b.created_at||0)-new Date(a.created_at||0);})[0];
+      const displayStatus=revisionNotice?.message.match(/^(Revision Requested|Revision In Progress|Updated File Delivered):/)?.[1]||order.status;
       const originalLabel=originalFile?'Original file ready':'Original file missing';
       const resultLabel=processedFile?'Result ready':'Result pending';
       return '<details class="admin-order-detail">'+
@@ -238,14 +240,14 @@
           (processedFile?('<div class="admin-file-row" style="background:#f4f8ec"><div class="admin-file-info"><span>PROCESSED RESULT</span><b>'+escape(processedFile.original_name)+' ('+Math.round((processedFile.size_bytes||0)/1024)+' KB)</b></div><div class="admin-file-actions"><button class="button button-ghost" type="button" data-admin-download="true" data-object-path="'+escape(processedFile.object_path)+'" data-file-name="'+escape(processedFile.original_name)+'">Download Result</button></div></div>'):'<div style="font-size:11px;color:#a87a2a">Processed result not uploaded yet.</div>')+
           '<div class="admin-upload-wrap">'+
             '<input type="file" id="upload-input-'+escape(order.id)+'">'+
-            '<button class="button button-dark" type="button" onclick="window.handleAdminUpload(\''+escape(order.id)+'\')">Upload Processed Result</button>'+
+            '<button class="button button-dark" type="button" onclick="window.handleAdminUpload(\''+escape(order.id)+'\')">'+(files.some(function(f){return f.kind==='processed';})?'Upload Revised Result':'Upload Processed Result')+'</button>'+
           '</div>'+
         '</div>'+
         '<div class="admin-order-footer">'+
           '<div class="admin-status-row">'+
             '<label for="status-select-'+escape(order.id)+'" style="font:800 9px var(--mono);color:#7f8a84;letter-spacing:0.1em">UPDATE STATUS:</label>'+
             '<select id="status-select-'+escape(order.id)+'" class="order-status-select" onchange="window.handleAdminStatusUpdate(\''+escape(order.id)+'\', this.value)">'+
-              statuses.map(function(st){return '<option value="'+st+'" '+(order.status===st?'selected':'')+'>'+st+'</option>';}).join('')+
+              (order.status==='New'?'<option value="New" selected disabled>New · initial status</option>':'')+statuses.map(function(st){return '<option value="'+st+'" '+(displayStatus===st?'selected':'')+'>'+st+'</option>';}).join('')+
             '</select>'+
             '<button class="button button-ghost" type="button" onclick="window.openAdminMessages(\''+escape(order.id)+'\')">Customer Support Messages</button>'+
             '<button class="button button-ghost admin-order-archive-action" type="button" data-order-id="'+escape(order.id)+'" data-archived="'+(order.admin_archived_at?'true':'false')+'">'+(order.admin_archived_at?'Restore order':'Archive order')+'</button>'+
@@ -346,11 +348,13 @@
       return;
     }
 
-    if (local) { local.textContent = 'Uploading directly to private storage…'; local.classList.remove('admin-error'); }
+    if (local) { local.textContent = hadProcessedFile ? 'Uploading revised result to private storage…' : 'Uploading processed result to private storage…'; local.classList.remove('admin-error'); }
+    let storageUploadComplete = false;
     try {
       const safeName = file.name.normalize('NFKD').replace(/[^\w.-]+/g, '_').slice(-180) || 'processed.bin';
       const objectPath = userId+'/'+id+'/processed/'+crypto.randomUUID()+'_'+safeName;
       await backend.upload('private-ecu-files/'+objectPath, file);
+      storageUploadComplete = true;
       const inserted = await backend.rest('order_files', {
         method: 'POST',
         body: {
@@ -365,7 +369,7 @@
           uploaded_by: session.user.id
         }
       });
-      if (!inserted) throw new Error('The processed file could not be registered.');
+      if (!inserted) throw new Error('The file reached private storage, but its order record could not be saved.');
       try {
         const notificationToken = await backend.getAccessToken();
         const notificationResponse = await fetch('/api/admin/orders/processed-file-notification', {
@@ -381,7 +385,7 @@
       await loadOrders();
     } catch (error) {
       if (local) {
-        local.textContent = error.message;
+        local.textContent = storageUploadComplete ? 'File uploaded to private storage, but the order record failed: '+error.message : error.message;
         local.classList.add('admin-error');
       }
     }
