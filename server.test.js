@@ -14,6 +14,7 @@ process.env.SUPABASE_ANON_KEY = 'sb_publishable_local_test';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'service_test_key';
 process.env.RAZORPAY_KEY_ID = 'rzp_test_Local123';
 process.env.RAZORPAY_KEY_SECRET = 'test-razorpay-secret-1234567890';
+process.env.RAZORPAY_WEBHOOK_SECRET = 'test-webhook-secret-value-1234567890';
 process.env.PAYPAL_CLIENT_ID = 'paypal_client_test_12345';
 process.env.PAYPAL_CLIENT_SECRET = 'paypal_secret_test_12345';
 process.env.PAYPAL_BASE_URL = 'https://api-m.sandbox.paypal.com';
@@ -25,6 +26,7 @@ process.env.PAYMENT_GATE_SCHEMA_READY = 'true';
 process.env.PUBLIC_APP_URL = 'https://ecufileservice.in';
 
 const { createHttpServer, flushNotificationOutbox, cleanupExpiredCheckoutIntents, setTestUpstreamRequest } = require('./server');
+const { verifySignature, handleRazorpayWebhook } = require('./razorpay-webhook');
 
 const customerId = '10000000-0000-4000-8000-000000000001';
 const adminId = '20000000-0000-4000-8000-000000000001';
@@ -194,6 +196,9 @@ const upstream = async (urlValue, options = {}) => {
         currency: body.currency,
         status: 'created'
       });
+    }
+    if (url.pathname === '/v1/payment_links/plink_TestLocal01' && method === 'GET') {
+      return response(200, { id:'plink_TestLocal01', short_url:'https://rzp.io/i/test123', amount:state.secondStageAmount || 12000, currency:'INR', status:'created' });
     }
     if (url.pathname === '/v1/orders' && method === 'POST') {
       state.razorOrderCalls += 1;
@@ -369,6 +374,8 @@ const upstream = async (urlValue, options = {}) => {
         if (body.status !== undefined) row.status = body.status;
         if (body.second_stage_amount !== undefined) row.second_stage_amount = body.second_stage_amount;
         if (body.second_stage_payment_link !== undefined) row.second_stage_payment_link = body.second_stage_payment_link;
+        if (body.second_stage_payment_link_id !== undefined) row.second_stage_payment_link_id = body.second_stage_payment_link_id;
+        if (body.second_stage_razorpay_payment_id !== undefined) row.second_stage_razorpay_payment_id = body.second_stage_razorpay_payment_id;
         if (body.second_stage_status !== undefined) row.second_stage_status = body.second_stage_status;
         if (body.second_stage_razorpay_order_id !== undefined) row.second_stage_razorpay_order_id = body.second_stage_razorpay_order_id;
         if (body.second_stage_razorpay_payment_id !== undefined) row.second_stage_razorpay_payment_id = body.second_stage_razorpay_payment_id;
@@ -610,12 +617,13 @@ test.after(async () => {
 
 test.beforeEach(() => resetState());
 
-async function call(pathname, { method = 'GET', body, token } = {}) {
+async function call(pathname, { method = 'GET', body, token, headers = {} } = {}) {
   const response = await fetch(`${baseUrl}${pathname}`, {
     method,
     headers: {
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
@@ -624,6 +632,47 @@ async function call(pathname, { method = 'GET', body, token } = {}) {
   try { payload = text ? JSON.parse(text) : null; } catch { payload = text; }
   return { response, payload };
 }
+
+test('Razorpay webhook signature uses the exact raw request bytes and rejects tampering', async () => {
+  const raw = Buffer.from('{"event":"payment.captured","payload":{}}');
+  const signature = require('node:crypto').createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  assert.equal(verifySignature(raw, signature, process.env.RAZORPAY_WEBHOOK_SECRET), true);
+  assert.equal(verifySignature(Buffer.from(raw.toString() + ' '), signature, process.env.RAZORPAY_WEBHOOK_SECRET), false);
+  assert.equal(verifySignature(raw, 'invalid', process.env.RAZORPAY_WEBHOOK_SECRET), false);
+});
+
+test('Razorpay webhook migration preserves AIRBAG validation and both private photo attachments', () => {
+  const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261205130000_razorpay_webhook_automation.sql'), 'utf8');
+  assert.match(migration, /p_payment_proof is null/);
+  assert.match(migration, /v_category = 'AIRBAG'/);
+  assert.match(migration, /module_details/);
+  assert.match(migration, /'module_photo'/);
+  assert.match(migration, /'part_number_photo'/);
+  assert.match(migration, /from storage\.objects/);
+  assert.match(migration, /efsi_finalize_second_stage_payment_webhook/);
+  assert.match(migration, /efsi\.razorpay_second_stage_verified/);
+  assert.match(migration, /current_setting\('role', true\)/);
+  assert.match(migration, /grant execute on function public\.efsi_finalize_second_stage_payment_webhook/);
+  assert.match(migration, /security invoker/);
+  assert.match(migration, /p_payment_link_id is null/);
+  assert.match(migration, /p_payment_id is null/);
+  assert.ok(migration.includes("p_payment_link_id is null or p_payment_link_id !~ '^plink_[A-Za-z0-9]+$'"));
+  assert.ok(migration.includes("p_payment_id is null or p_payment_id !~ '^pay_[A-Za-z0-9]+$'"));
+  assert.match(migration, /create or replace function public\.efsi_finalize_software_payment_webhook/);
+  assert.match(migration, /security definer[\s\S]*?set search_path = ''/);
+  assert.match(migration, /revoke all on function public\.efsi_finalize_software_payment_webhook/);
+  assert.match(migration, /grant execute on function public\.efsi_finalize_software_payment_webhook[\s\S]*?to service_role/);
+  assert.match(migration, /get diagnostics v_rows = row_count/);
+  assert.equal((migration.match(/\bcommit;/gi) || []).length, 1);
+});
+
+test('Razorpay webhook endpoint rejects an invalid signature before processing', async () => {
+  const result = await call('/api/webhooks/razorpay', {
+    method: 'POST', body: { event: 'payment.captured', payload: {} },
+    headers: { 'x-razorpay-signature': '0'.repeat(64) }
+  });
+  assert.equal(result.response.status, 401);
+});
 
 test('all HTTP responses include baseline security headers including HSTS', async () => {
   const { response } = await call('/api/health');
@@ -1898,31 +1947,23 @@ test('comprehensive security regression tests for notifications and order messag
   assert.equal(customerUpdateMsg.response.status, 404);
 });
 
-test('second-stage payment complete flow: admin creates payment link, customer marks paid via admin', async () => {
+test('second-stage payment requires Razorpay confirmation; admin cannot manually mark paid or reverse it', async () => {
   const created = await paidRazorpayIntent();
   const orderId = created.verify.payload.orderId;
-
-  // 1. Admin sets status to 'Possible'
   await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Possible' } });
-
-  // 2. Admin creates second-stage payment link by entering amount in rupees (e.g. ₹150.00 -> 15000 paise via Razorpay Payment Links API)
   const setAmount = await call('/api/admin/orders/second-stage/create-payment-link', { method: 'POST', token: tokens.admin, body: { orderId, amountRupees: 150 } });
   assert.equal(setAmount.response.status, 200);
   assert.equal(setAmount.payload.order.second_stage_amount, 15000);
   assert.equal(setAmount.payload.order.second_stage_payment_link, 'https://rzp.io/i/test123');
+  assert.equal(setAmount.payload.order.second_stage_payment_link_id, 'plink_TestLocal01');
 
-  // 3. Admin marks second-stage payment paid (manual verification)
   const markPaid = await call('/api/admin/orders/second-stage/mark-paid', { method: 'POST', token: tokens.admin, body: { orderId } });
-  assert.equal(markPaid.response.status, 200);
-  assert.equal(markPaid.payload.order.second_stage_status, 'paid');
-  assert.ok([...state.notifications.values()].some(item=>item.order_id===orderId&&/second-stage payment has been confirmed/i.test(item.message)));
+  assert.equal(markPaid.response.status, 410);
+  const unmarkPaid = await call('/api/admin/orders/second-stage/mark-unpaid', { method: 'POST', token: tokens.admin, body: { orderId } });
+  assert.equal(unmarkPaid.response.status, 410);
 
-  // 4. Check database order: second stage paid, original ₹99 payment fields untouched
   const orderRecord = state.orders.get(orderId);
-  assert.equal(orderRecord.second_stage_status, 'paid');
-  assert.ok(orderRecord.second_stage_paid_at);
-
-  // Original ₹99 payment fields check
+  assert.equal(orderRecord.second_stage_status, 'pending');
   assert.equal(orderRecord.payment_status, 'PAID');
 });
 
@@ -2001,13 +2042,14 @@ test('comprehensive second-stage security, validation, error, idempotency, and r
   assert.equal(negativeAmountRes.response.status, 400);
 
   // 6. Test creating payment link when order is NOT in Possible status
-  await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Processing' } });
-  const notPossibleRes = await call('/api/admin/orders/second-stage/create-payment-link', {
+  const blockedProcessing = await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Processing' } });
+  assert.equal(blockedProcessing.response.status, 409);
+  const duplicateActiveLink = await call('/api/admin/orders/second-stage/create-payment-link', {
     method: 'POST',
     token: tokens.admin,
     body: { orderId, amountRupees: 50 }
   });
-  assert.equal(notPossibleRes.response.status, 409);
+  assert.equal(duplicateActiveLink.response.status, 409);
 
   // 7. Test modifying a payment link while changing status away from 'Possible'
   await call('/api/admin/orders/status', { method: 'POST', token: tokens.admin, body: { orderId, status: 'Possible' } });
@@ -3117,4 +3159,373 @@ test('admin mutation APIs deny anonymous and ordinary member sessions', async ()
     const member = await call(request.route, { method:request.method, body:request.body, token:tokens.customer });
     assert.equal(member.response.status, 403, `ordinary member ${request.method} request was not denied for ${request.route}`);
   }
+});
+
+
+test('Razorpay webhook rejects invalid signatures before accessing payment records', async () => {
+  const raw = Buffer.from(JSON.stringify({ event:'payment_link.paid' }));
+  let databaseCalls = 0;
+  const responseState = {};
+  const request = {
+    method:'POST',
+    headers:{ 'x-razorpay-signature':'0'.repeat(64), 'x-razorpay-event-id':'evt_invalid' },
+    async *[Symbol.asyncIterator]() { yield raw; }
+  };
+  await handleRazorpayWebhook(request, responseState, {
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,
+    serviceRoleAvailable:true,
+    razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async()=>{databaseCalls++;return response(200,[]);},
+    razorpayApi:async()=>{throw new Error('Must not call Razorpay API');},
+    paymentProof:()=> '',
+    createCustomerOrderNotification:async()=>true,
+    triggerNotificationWorker:()=>{},
+    jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  });
+  assert.equal(responseState.status,401);
+  assert.equal(databaseCalls,0);
+});
+
+test('Razorpay payment_link.paid webhook verifies amount, updates software status, and ignores duplicate delivery', async () => {
+  const requestId='423e4567-e89b-42d3-a456-426614174000';
+  const eventId='evt_software_paid_001';
+  const raw=Buffer.from(JSON.stringify({
+    event:'payment_link.paid',
+    payload:{
+      payment_link:{entity:{id:'plink_TestLocal01'}},
+      payment:{entity:{id:'pay_TestLocal01'}}
+    }
+  }));
+  const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  const ledger=new Map();
+  const software={id:requestId,user_id:customerId,request_type:'software_requirement',software_status:'awaiting_payment',quoted_price_paise:15000,software_payment_link_id:'plink_TestLocal01',status:'waiting_for_customer'};
+  let razorpayFetches=0;
+  let adminAlerts=0;
+  const deps={
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,
+    serviceRoleAvailable:true,
+    razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async(_token,route,options={})=>{
+      const url=new URL('https://mock.local/'+route);
+      const method=options.method||'GET';
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
+        return response(200,row?[{...row}]:[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
+        const row=(typeof options.body === 'string' ? JSON.parse(options.body) : options.body);
+        if(ledger.has(row.event_id))return response(409,{message:'duplicate'});
+        ledger.set(row.event_id,{...row});
+        return response(201,[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
+        const id=url.searchParams.get('event_id')?.replace(/^eq\./,'');
+        const row=ledger.get(id);
+        if(!row)return response(200,[]);
+        const expectedStatus=url.searchParams.get('status')?.replace(/^eq\./,'');
+        if(expectedStatus&&row.status!==expectedStatus)return response(200,[]);
+        const expectedStarted=url.searchParams.get('processing_started_at')?.replace(/^eq\./,'');
+        if(expectedStarted&&row.processing_started_at!==expectedStarted)return response(200,[]);
+        Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));
+        return response(200,[{...row}]);
+      }
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal01');
+        assert.equal(body.p_payment_id,'pay_TestLocal01');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid';
+        software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
+      }
+      throw new Error('Unexpected Supabase test route: '+route);
+    },
+    razorpayApi:async(path)=>{
+      razorpayFetches++;
+      if(path==='payment_links/plink_TestLocal01')return {
+        id:'plink_TestLocal01',status:'paid',amount:15000,amount_paid:15000,currency:'INR',
+        notes:{type:'software_purchase',request_id:requestId}
+      };
+      if(path==='payments/pay_TestLocal01')return {
+        id:'pay_TestLocal01',status:'captured',payment_link_id:'plink_TestLocal01',amount:15000,currency:'INR'
+      };
+      throw new Error('Unexpected Razorpay test route: '+path);
+    },
+    paymentProof:()=> '',
+    createCustomerOrderNotification:async()=>true,
+    sendTelegramAdminMessage:async()=>{adminAlerts++;return true;},
+    triggerNotificationWorker:()=>{},
+    jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  };
+  const makeRequest=()=>({
+    method:'POST',
+    headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},
+    async *[Symbol.asyncIterator](){yield raw;}
+  });
+  const first={};
+  await handleRazorpayWebhook(makeRequest(),first,deps);
+  assert.equal(first.status,200,JSON.stringify(first.body));
+  assert.equal(first.body.processed,true);
+  assert.equal(software.software_status,'paid');
+  assert.equal(software.status,'in_review');
+  assert.equal(ledger.get(eventId).status,'processed');
+  assert.equal(adminAlerts,1);
+  const fetchCount=razorpayFetches;
+  const duplicate={};
+  await handleRazorpayWebhook(makeRequest(),duplicate,deps);
+  assert.equal(duplicate.status,200);
+  assert.equal(duplicate.body.duplicate,true,JSON.stringify({response:duplicate.body,ledger:ledger.get(eventId)}));
+  assert.equal(razorpayFetches,fetchCount);
+  assert.equal(adminAlerts,1);
+});
+
+test('Razorpay webhook failed event can be retried after the provider confirms the correct amount', async () => {
+  const requestId='523e4567-e89b-42d3-a456-426614174000';
+  const eventId='evt_software_retry_001';
+  const raw=Buffer.from(JSON.stringify({event:'payment_link.paid',payload:{payment_link:{entity:{id:'plink_TestLocal02'}},payment:{entity:{id:'pay_TestLocal02'}}}}));
+  const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  const ledger=new Map();
+  let linkAmount=14000;
+  const software={id:requestId,user_id:customerId,request_type:'software_requirement',software_status:'awaiting_payment',quoted_price_paise:15000,software_payment_link_id:'plink_TestLocal02',status:'waiting_for_customer'};
+  const deps={
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,serviceRoleAvailable:true,razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async(_token,route,options={})=>{
+      const url=new URL('https://mock.local/'+route),method=options.method||'GET';
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
+        return response(200,row?[{...row}]:[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
+        const row=(typeof options.body === 'string' ? JSON.parse(options.body) : options.body);ledger.set(row.event_id,{...row});return response(201,[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
+        const id=url.searchParams.get('event_id')?.replace(/^eq\./,'');const row=ledger.get(id);
+        if(!row)return response(200,[]);
+        const status=url.searchParams.get('status')?.replace(/^eq\./,'');
+        if(status&&row.status!==status)return response(200,[]);
+        Object.assign(row,(typeof options.body === 'string' ? JSON.parse(options.body) : options.body));return response(200,[{...row}]);
+      }
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_software_payment_webhook'&&method==='POST'){
+        const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+        assert.equal(body.p_request_id,requestId);
+        assert.equal(body.p_payment_link_id,'plink_TestLocal02');
+        assert.equal(body.p_payment_id,'pay_TestLocal02');
+        assert.equal(body.p_amount_paise,15000);
+        software.software_status='paid';
+        software.status='in_review';
+        software.software_payment_verified_at='2026-12-05T00:00:00.000Z';
+        software.software_razorpay_payment_id=body.p_payment_id;
+        return response(200,true);
+      }
+      throw new Error('Unexpected test route: '+route);
+    },
+    razorpayApi:async(path)=>{
+      if(path==='payment_links/plink_TestLocal02')return {id:'plink_TestLocal02',status:'paid',amount:15000,amount_paid:linkAmount,currency:'INR',notes:{type:'software_purchase',request_id:requestId}};
+      if(path==='payments/pay_TestLocal02')return {id:'pay_TestLocal02',status:'captured',payment_link_id:'plink_TestLocal02',amount:15000,currency:'INR'};
+      throw new Error('Unexpected Razorpay path: '+path);
+    },
+    paymentProof:()=>'',createCustomerOrderNotification:async()=>true,sendTelegramAdminMessage:async()=>true,
+    triggerNotificationWorker:()=>{},jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  };
+  const makeRequest=()=>({method:'POST',headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},async *[Symbol.asyncIterator](){yield raw;}});
+  const failed={};await handleRazorpayWebhook(makeRequest(),failed,deps);
+  assert.equal(failed.status,500,JSON.stringify(failed.body));
+  assert.ok(ledger.has(eventId),JSON.stringify(failed.body));
+  assert.equal(ledger.get(eventId).status,'failed');
+  linkAmount=15000;
+  const retried={};await handleRazorpayWebhook(makeRequest(),retried,deps);
+  assert.equal(retried.status,200);
+  assert.equal(retried.body.processed,true);
+  assert.equal(ledger.get(eventId).status,'processed');
+  assert.equal(software.software_status,'paid');
+});
+
+
+test('Razorpay second-stage Payment Link moves the order to Processing only after full verified payment', async () => {
+  const orderId='623e4567-e89b-42d3-a456-426614174000';
+  const eventId='evt_second_stage_paid_001';
+  const raw=Buffer.from(JSON.stringify({event:'payment_link.paid',payload:{payment_link:{entity:{id:'plink_SecondStage01'}},payment:{entity:{id:'pay_SecondStage01'}}}}));
+  const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  const ledger=new Map();
+  const order={id:orderId,customer_id:customerId,status:'Possible',payment_status:'PAID',second_stage_status:'pending',second_stage_amount:15000,second_stage_payment_link_id:'plink_SecondStage01'};
+  let notifications=0;
+  let alerts=0;
+  const deps={
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,serviceRoleAvailable:true,razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async(_token,route,options={})=>{
+      const url=new URL('https://mock.local/'+route),method=options.method||'GET';
+      const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
+        return response(200,row?[{...row}]:[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
+        if(ledger.has(body.event_id))return response(409,{message:'duplicate'});
+        ledger.set(body.event_id,{...body});return response(201,[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
+        const id=url.searchParams.get('event_id')?.replace(/^eq\./,'');const row=ledger.get(id);
+        if(!row)return response(200,[]);
+Object.assign(row,body);return response(200,[{...row}]);
+      }
+      if(url.pathname==='/rest/v1/orders'&&method==='GET')return response(200,[{...order}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_second_stage_payment_webhook'&&method==='POST'){
+        assert.deepEqual(body,{p_order_id:orderId,p_payment_link_id:'plink_SecondStage01',p_payment_id:'pay_SecondStage01',p_amount_paise:15000});
+        if(order.status==='Processing'&&order.second_stage_status==='paid')return response(200,false);
+        Object.assign(order,{second_stage_status:'paid',second_stage_razorpay_payment_id:'pay_SecondStage01',second_stage_payment_link_id:'plink_SecondStage01',status:'Processing'});
+        return response(200,true);
+      }
+      throw new Error('Unexpected test Supabase route: '+route);
+    },
+    razorpayApi:async(path)=>{
+      if(path==='payment_links/plink_SecondStage01')return {id:'plink_SecondStage01',status:'paid',amount:15000,amount_paid:15000,currency:'INR',notes:{type:'second_stage',order_id:orderId}};
+      if(path==='payments/pay_SecondStage01')return {id:'pay_SecondStage01',status:'captured',payment_link_id:'plink_SecondStage01',amount:15000,currency:'INR'};
+      throw new Error('Unexpected Razorpay path: '+path);
+    },
+    paymentProof:()=>'',createCustomerOrderNotification:async()=>{notifications++;return true;},
+    sendTelegramAdminMessage:async()=>{alerts++;return true;},triggerNotificationWorker:()=>{},
+    jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  };
+  const makeRequest=()=>({method:'POST',headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},async *[Symbol.asyncIterator](){yield raw;}});
+  const first={};await handleRazorpayWebhook(makeRequest(),first,deps);
+  assert.equal(first.status,200,JSON.stringify(first.body));
+  assert.equal(order.second_stage_status,'paid');
+  assert.equal(order.second_stage_razorpay_payment_id,'pay_SecondStage01');
+  assert.equal(order.status,'Processing');
+  assert.equal(notifications,1);
+  assert.equal(alerts,1);
+  assert.equal(notifications,1);
+});
+
+
+test('Razorpay payment.captured webhook finalizes the first File Verification payment without a customer browser session', async () => {
+  const intentId='723e4567-e89b-42d3-a456-426614174000';
+  const orderId='823e4567-e89b-42d3-a456-426614174000';
+  const eventId='evt_first_stage_paid_001';
+  const requestSha='a'.repeat(64);
+  const raw=Buffer.from(JSON.stringify({event:'payment.captured',payload:{payment:{entity:{id:'pay_FirstStage01',order_id:'order_FirstStage01',status:'captured',amount:9900,currency:'INR',created_at:1796470000}}}}));
+  const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  const ledger=new Map();
+  const intent={id:intentId,customer_id:customerId,status:'PAYMENT_PENDING',payment_status:'PENDING',payment_provider:'razorpay',provider_order_id:'order_FirstStage01',provider_payment_id:null,request_sha256:requestSha,amount_paise:9900,currency:'INR',expires_at:'2026-12-06T00:00:00.000Z'};
+  let finalizeCalls=0,notifications=0,workerCalls=0;
+  const deps={
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,serviceRoleAvailable:true,razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async(_token,route,options={})=>{
+      const url=new URL('https://mock.local/'+route),method=options.method||'GET';
+      const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
+        return response(200,row?[{...row}]:[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
+        if(ledger.has(body.event_id))return response(409,{message:'duplicate'});
+        ledger.set(body.event_id,{...body});return response(201,[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
+        if(!row)return response(200,[]);
+        Object.assign(row,body);return response(200,[{...row}]);
+      }
+      if(url.pathname==='/rest/v1/checkout_intents'&&method==='GET')return response(200,[{...intent}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_paid_checkout_webhook'&&method==='POST'){
+        finalizeCalls++;assert.equal(body.p_customer_id,customerId);assert.equal(body.p_intent_id,intentId);
+        assert.equal(body.p_provider_order_id,'order_FirstStage01');assert.equal(body.p_provider_payment_id,'pay_FirstStage01');
+        assert.equal(body.p_amount_paise,9900);assert.equal(body.p_payment_proof,'b'.repeat(64));
+        return response(200,JSON.stringify(orderId));
+      }
+      throw new Error('Unexpected first-stage test Supabase route: '+route);
+    },
+    razorpayApi:async(path)=>{
+      if(path==='orders/order_FirstStage01')return {id:'order_FirstStage01',amount:9900,currency:'INR',notes:{checkout_intent_id:intentId,customer_id:customerId,request_sha256:requestSha}};
+      if(path==='payments/pay_FirstStage01')return {id:'pay_FirstStage01',order_id:'order_FirstStage01',status:'captured',amount:9900,currency:'INR'};
+      throw new Error('Unexpected first-stage Razorpay path: '+path);
+    },
+    paymentProof:(...args)=>{assert.deepEqual(args,[customerId,intentId,'razorpay','order_FirstStage01','pay_FirstStage01',9900,requestSha]);return 'b'.repeat(64);},
+    createCustomerOrderNotification:async()=>{notifications++;return true;},
+    sendTelegramAdminMessage:async()=>true,triggerNotificationWorker:()=>{workerCalls++;},
+    jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  };
+  const makeRequest=()=>({method:'POST',headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},async *[Symbol.asyncIterator](){yield raw;}});
+  const first={};await handleRazorpayWebhook(makeRequest(),first,deps);
+  assert.equal(first.status,200,JSON.stringify(first.body));
+  assert.equal(first.body.processed,true);
+  assert.equal(finalizeCalls,1);
+  assert.equal(notifications,1);
+  assert.equal(workerCalls,1);
+});
+
+test('Razorpay payment.captured webhook finalizes Advertising quote payment through its guarded database RPC', async () => {
+  const quoteId='923e4567-e89b-42d3-a456-426614174000';
+  const paymentRowId='a23e4567-e89b-42d3-a456-426614174000';
+  const eventId='evt_advertising_paid_001';
+  const raw=Buffer.from(JSON.stringify({event:'payment.captured',payload:{payment:{entity:{id:'pay_Advertising01',order_id:'order_Advertising01',status:'captured',amount:250000,currency:'INR',created_at:1796470000}}}}));
+  const signature=crypto.createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  const ledger=new Map();
+  const savedPayment={id:paymentRowId,quote_id:quoteId,status:'created',amount_paise:250000,currency:'INR',provider_order_id:'order_Advertising01',provider_payment_id:null};
+  const quote={id:quoteId,status:'payment_pending',amount_paise:250000,currency:'INR'};
+  let finalizeCalls=0,adminAlerts=0;
+  const deps={
+    webhookSecret:process.env.RAZORPAY_WEBHOOK_SECRET,serviceRoleAvailable:true,razorpayConfigured:true,
+    serviceToken:()=> 'service_test_key',
+    supabaseRequest:async(_token,route,options={})=>{
+      const url=new URL('https://mock.local/'+route),method=options.method||'GET';
+      const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
+        return response(200,row?[{...row}]:[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
+        if(ledger.has(body.event_id))return response(409,{message:'duplicate'});
+        ledger.set(body.event_id,{...body});return response(201,[]);
+      }
+      if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
+        if(!row)return response(200,[]);
+        Object.assign(row,body);return response(200,[{...row}]);
+      }
+      if(url.pathname==='/rest/v1/advertising_payments'&&method==='GET')return response(200,[{...savedPayment}]);
+      if(url.pathname==='/rest/v1/advertising_quotes'&&method==='GET')return response(200,[{...quote}]);
+      if(url.pathname==='/rest/v1/rpc/efsi_finalize_advertising_payment'&&method==='POST'){
+        finalizeCalls++;assert.equal(body.p_quote_id,quoteId);assert.equal(body.p_payment_id,paymentRowId);
+        assert.equal(body.p_provider_order_id,'order_Advertising01');assert.equal(body.p_provider_payment_id,'pay_Advertising01');
+        assert.equal(body.p_amount_paise,250000);assert.equal(body.p_currency,'INR');
+        return response(200,true);
+      }
+      throw new Error('Unexpected advertising test Supabase route: '+route);
+    },
+    razorpayApi:async(path)=>{
+      if(path==='orders/order_Advertising01')return {id:'order_Advertising01',amount:250000,currency:'INR',notes:{advertising_quote_id:quoteId,advertising_payment_id:paymentRowId}};
+      if(path==='payments/pay_Advertising01')return {id:'pay_Advertising01',order_id:'order_Advertising01',status:'captured',amount:250000,currency:'INR'};
+      throw new Error('Unexpected advertising Razorpay path: '+path);
+    },
+    paymentProof:()=>'',createCustomerOrderNotification:async()=>true,
+    sendTelegramAdminMessage:async()=>{adminAlerts++;return true;},triggerNotificationWorker:()=>{},
+    jsonResponse:(res,status,body)=>{res.status=status;res.body=body;}
+  };
+  const request={method:'POST',headers:{'x-razorpay-signature':signature,'x-razorpay-event-id':eventId},async *[Symbol.asyncIterator](){yield raw;}};
+  const result={};await handleRazorpayWebhook(request,result,deps);
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(result.body.processed,true);
+  assert.equal(finalizeCalls,1);
+  assert.equal(adminAlerts,1);
+});
+
+test('Razorpay Payment Link creation is serialized and unsaved links are not reported as successful', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(source, /const paymentLinkCreationLocks = new Set\(\)/);
+  assert.match(source, /creationLockAcquired = true/);
+  assert.match(source, /if \(creationLockAcquired\) paymentLinkCreationLocks\.delete\(creationLockKey\)/);
+  assert.match(source, /creationLockKey = 'second_stage:' \+ orderId/);
+  assert.match(source, /creationLockKey = 'software:' \+ requestId/);
+  assert.match(source, /updatedRows\.length !== 1/);
+  assert.match(source, /savedRows\.length!==1/);
+  assert.match(source, /cancelUnattachedRazorpayPaymentLink/);
 });

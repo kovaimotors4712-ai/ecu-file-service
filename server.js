@@ -3,6 +3,7 @@ const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { handleRazorpayWebhook } = require('./razorpay-webhook');
 
 const root = __dirname;
 const { buildSoftwareSitemapEntries, isIndexableSoftwareProduct, publicProductDescription, publicProductTitle, productIdFromPath, renderSoftwareProductPage, softwareProductPath, softwareCoverUrl } = require('./software-seo');
@@ -70,6 +71,7 @@ const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const supabaseHostname = (() => { try { return new URL(supabaseUrl).hostname; } catch { return ''; } })();
 const razorpayKeyId = process.env.RAZORPAY_KEY_ID || '';
 const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET || '';
+const razorpayWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
 const paypalClientId = process.env.PAYPAL_CLIENT_ID || '';
 const paypalClientSecret = process.env.PAYPAL_CLIENT_SECRET || '';
 const paypalBaseUrl = (process.env.PAYPAL_BASE_URL || 'https://api-m.sandbox.paypal.com').replace(/\/$/, '');
@@ -83,6 +85,8 @@ const paymentGateSchemaReady = process.env.PAYMENT_GATE_SCHEMA_READY === 'true';
 const maxJsonBytes = 64 * 1024;
 const paymentAttempts = new Map();
 const completingPayments = new Map();
+// Serialize Payment Link creation per saved request within this single Render web process.
+const paymentLinkCreationLocks = new Set();
 const customerAuthTimeoutMs = 20000;
 const outboundHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 32, rejectUnauthorized: true });
 const maxUpstreamResponseBytes = 75 * 1024 * 1024;
@@ -316,6 +320,19 @@ function paymentProof(customerId, intentId, provider, providerOrderId, providerP
   return crypto.createHmac('sha256', paymentGateProofSecret)
     .update(['EFSI_PAYMENT_CONFIRMATION_V2', customerId, intentId, provider, providerOrderId, providerPaymentId, amount, requestSha256].join('|')).digest('hex');
 }
+async function cancelUnattachedRazorpayPaymentLink(paymentLinkId) {
+  if (!/^plink_[A-Za-z0-9]+$/.test(String(paymentLinkId || ''))) return false;
+  try {
+    const result = await razorpayApi('payment_links/' + encodeURIComponent(paymentLinkId) + '/cancel', { method: 'POST' });
+    return String(result?.status || '').toLowerCase() === 'cancelled';
+  } catch (error) {
+    console.warn('[payment-link] Could not cancel an unsaved Payment Link.', {
+      paymentLinkId: String(paymentLinkId), message: String(error.message || 'Cancellation failed.').slice(0, 160)
+    });
+    return false;
+  }
+}
+
 function safeEqualHex(left, right) {
   if (!/^[a-f0-9]{64}$/i.test(left) || !/^[a-f0-9]{64}$/i.test(right)) return false;
   return crypto.timingSafeEqual(Buffer.from(left, 'hex'), Buffer.from(right, 'hex'));
@@ -854,11 +871,35 @@ async function handleAdminStatus(request, response) {
     const statuses = ['New', 'File Review', 'Processing', 'Possible', 'Not Possible', 'Completed', 'Cancelled', 'Payment Pending', ...revisionStatuses];
     if (!statuses.includes(body?.status)) { jsonResponse(response, 400, { error: 'Invalid order status.' }); return true; }
     const orderId = String(body.orderId);
-    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,updated_at`, { timeoutMs: 15000 });
+    const responseDb = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,updated_at,second_stage_amount,second_stage_status,second_stage_payment_link,second_stage_payment_link_id`, { timeoutMs: 15000 });
     if (!responseDb.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await responseDb.json();
     const current = rows?.[0];
     if (!current) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
+
+    if (current.status === 'Possible' && ['Processing', 'Completed'].includes(body.status) &&
+        current.second_stage_amount != null && current.second_stage_status !== 'paid') {
+      jsonResponse(response, 409, { error: 'The second-stage Razorpay payment must be verified before moving this order into Processing or Completed.' });
+      return true;
+    }
+    if (current.status === 'Possible' && body.status !== 'Possible' &&
+        current.second_stage_status !== 'paid' &&
+        (current.second_stage_payment_link_id || current.second_stage_payment_link)) {
+      if (!current.second_stage_payment_link_id) {
+        jsonResponse(response, 409, { error: 'A legacy second-stage payment link is still saved. Resolve or cancel that Razorpay link before changing the order status.' });
+        return true;
+      }
+      const activeLink = await razorpayApi('payment_links/' + encodeURIComponent(current.second_stage_payment_link_id));
+      const linkStatus = String(activeLink?.status || '').toLowerCase();
+      if (linkStatus === 'paid') {
+        jsonResponse(response, 409, { error: 'Razorpay reports the second-stage payment as paid. Wait for automatic verification before changing the order status.' });
+        return true;
+      }
+      if (!['expired', 'cancelled'].includes(linkStatus)) {
+        jsonResponse(response, 409, { error: 'The second-stage payment link is still active. Cancel it in Razorpay or wait for it to expire before changing the order status.' });
+        return true;
+      }
+    }
 
     // Revision progress is stored as customer notifications, not by changing the
     // original order status. This preserves the first Completed delivery and avoids
@@ -965,12 +1006,21 @@ async function handleAdminPaymentStatus(request, response) {
 
 async function handleAdminCreateSecondStagePaymentLink(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  let creationLockKey = '';
+  let creationLockAcquired = false;
   try {
     const admin = await requireAdmin(request);
     if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
     const body = await readJson(request);
     const orderId = String(body?.orderId || '');
     if (!/^[0-9a-f-]{36}$/i.test(orderId)) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
+    creationLockKey = 'second_stage:' + orderId;
+    if (paymentLinkCreationLocks.has(creationLockKey)) {
+      jsonResponse(response, 409, { error: 'A second-stage payment link is already being created for this order. Wait a moment and refresh.' });
+      return true;
+    }
+    paymentLinkCreationLocks.add(creationLockKey);
+    creationLockAcquired = true;
 
     let amountPaise;
     if (body?.amountRupees !== undefined) {
@@ -997,7 +1047,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       return true;
     }
 
-    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,contact_name,contact_email,contact_phone,second_stage_status,second_stage_amount,second_stage_payment_link`, { timeoutMs: 15000 });
+    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,contact_name,contact_email,contact_phone,second_stage_status,second_stage_amount,second_stage_payment_link,second_stage_payment_link_id`, { timeoutMs: 15000 });
     if (!orderRes.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
     const rows = await orderRes.json();
     const order = rows?.[0];
@@ -1009,6 +1059,22 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
     if (String(order.payment_status || '').toUpperCase() !== 'PAID') {
       jsonResponse(response, 400, { error: 'Original payment must be completed before creating second-stage payment.' });
       return true;
+    }
+    if (String(order.second_stage_status || '').toLowerCase() === 'paid') {
+      jsonResponse(response, 409, { error: 'The second-stage payment is already verified. A new payment link cannot be created.' });
+      return true;
+    }
+    if (order.second_stage_payment_link && !order.second_stage_payment_link_id) {
+      jsonResponse(response, 409, { error: 'A legacy second-stage payment link is already saved. Use that existing link; a new link cannot be issued until its payment is verified or the old link is resolved.' });
+      return true;
+    }
+    if (order.second_stage_payment_link_id) {
+      const previousLink = await razorpayApi('payment_links/' + encodeURIComponent(order.second_stage_payment_link_id));
+      const previousStatus = String(previousLink?.status || '').toLowerCase();
+      if (!['expired', 'cancelled'].includes(previousStatus)) {
+        jsonResponse(response, 409, { error: previousStatus === 'paid' ? 'Razorpay reports this second-stage payment link as paid. Wait for automatic verification; do not create another link.' : 'An active second-stage Razorpay payment link already exists. Use the existing link or wait until it expires before creating another.' });
+        return true;
+      }
     }
 
     // Call Razorpay Payment Links API using server-side credentials
@@ -1031,6 +1097,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
     });
 
     const paymentLinkUrl = String(plinkRes?.short_url || plinkRes?.url || '').trim();
+    if (!/^plink_[A-Za-z0-9]+$/.test(String(plinkRes?.id || ''))) throw Object.assign(new Error('Razorpay did not return a valid Payment Link reference.'), { statusCode: 502 });
     try {
       const parsedUrl = new URL(paymentLinkUrl);
       if (!paymentLinkUrl || parsedUrl.protocol !== 'https:' || !/(?:^|\.)(?:rzp\.io|razorpay\.com)$/i.test(parsedUrl.hostname) || parsedUrl.username || parsedUrl.password) {
@@ -1043,6 +1110,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
     const patchBody = {
       second_stage_amount: amountPaise,
       second_stage_payment_link: paymentLinkUrl,
+      second_stage_payment_link_id: String(plinkRes?.id || ''),
       second_stage_status: 'pending',
       second_stage_paid_at: null
     };
@@ -1054,103 +1122,36 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
       timeoutMs: 15000
     });
     if (!updated.ok) {
+      await cancelUnattachedRazorpayPaymentLink(plinkRes.id);
       const err = await updated.json().catch(() => null);
-      jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'Second-stage payment link could not be saved.' });
+      jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'Second-stage payment link could not be saved. The new Razorpay link was cancelled where possible.' });
       return true;
     }
     const updatedRows = await updated.json();
+    if (!Array.isArray(updatedRows) || updatedRows.length !== 1 || updatedRows[0]?.second_stage_payment_link_id !== plinkRes.id) {
+      await cancelUnattachedRazorpayPaymentLink(plinkRes.id);
+      jsonResponse(response, 409, { error: 'The second-stage payment link was not attached to the order. The new Razorpay link was cancelled where possible; refresh the order before retrying.' });
+      return true;
+    }
     if (order.second_stage_payment_link !== paymentLinkUrl) {
       await createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment link is ready. Open My Account → My Orders to review the details and pay securely.');
     }
     jsonResponse(response, 200, { order: updatedRows?.[0] || null });
   } catch (error) {
     jsonResponse(response, error.statusCode || (error.code === 'RAZORPAY_UPSTREAM' ? 502 : 400), { error: error.message || 'Failed to create second-stage Razorpay payment link.' });
-  }
-  return true;
-}
-
-async function handleAdminMarkSecondStageUnpaid(request, response) {
-  if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
-  try {
-    const admin = await requireAdmin(request);
-    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
-    const body = await readJson(request);
-    const orderId = String(body?.orderId || '');
-    if (!/^[0-9a-f-]{36}$/i.test(orderId)) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
-
-    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,second_stage_status`, { timeoutMs: 15000 });
-    if (!orderRes.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
-    const rows = await orderRes.json();
-    const order = rows?.[0];
-    if (!order) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
-
-    const patchBody = {
-      second_stage_status: 'pending',
-      second_stage_paid_at: null
-    };
-
-    const updated = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`, {
-      method: 'PATCH',
-      prefer: 'return=representation',
-      body: patchBody,
-      timeoutMs: 15000
-    });
-    if (!updated.ok) {
-      const err = await updated.json().catch(() => null);
-      jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'Second-stage payment could not be marked unpaid.' });
-      return true;
-    }
-    const updatedRows = await updated.json();
-    jsonResponse(response, 200, { order: updatedRows?.[0] || null });
-  } catch (error) {
-    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Failed to mark second-stage payment unpaid.' });
+  } finally {
+    if (creationLockAcquired) paymentLinkCreationLocks.delete(creationLockKey);
   }
   return true;
 }
 
 async function handleAdminMarkSecondStagePaid(request, response) {
-  if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
-  try {
-    const admin = await requireAdmin(request);
-    if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
-    const body = await readJson(request);
-    const orderId = String(body?.orderId || '');
-    if (!/^[0-9a-f-]{36}$/i.test(orderId)) { jsonResponse(response, 400, { error: 'Invalid order reference.' }); return true; }
+  jsonResponse(response, 410, { error: 'Second-stage payment status is updated automatically after Razorpay verifies payment.' });
+  return true;
+}
 
-    const orderRes = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,customer_id,status,payment_status,second_stage_status,second_stage_payment_link,second_stage_amount`, { timeoutMs: 15000 });
-    if (!orderRes.ok) { jsonResponse(response, 404, { error: 'Order could not be loaded.' }); return true; }
-    const rows = await orderRes.json();
-    const order = rows?.[0];
-    if (!order) { jsonResponse(response, 404, { error: 'Order not found.' }); return true; }
-    if (!order.second_stage_payment_link) {
-      jsonResponse(response, 400, { error: 'Cannot mark second-stage paid without a payment link.' });
-      return true;
-    }
-
-    const patchBody = {
-      second_stage_status: 'paid',
-      second_stage_paid_at: new Date().toISOString()
-    };
-
-    const updated = await supabaseRequest(admin.token, `rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`, {
-      method: 'PATCH',
-      prefer: 'return=representation',
-      body: patchBody,
-      timeoutMs: 15000
-    });
-    if (!updated.ok) {
-      const err = await updated.json().catch(() => null);
-      jsonResponse(response, updated.status >= 500 ? 502 : 409, { error: err?.message || 'Second-stage payment could not be marked paid.' });
-      return true;
-    }
-    const updatedRows = await updated.json();
-    if (order.second_stage_status !== 'paid') {
-      await createCustomerOrderNotification(order.customer_id, orderId, 'Your second-stage payment has been confirmed. Our team will continue processing your order.');
-    }
-    jsonResponse(response, 200, { order: updatedRows?.[0] || null });
-  } catch (error) {
-    jsonResponse(response, error.statusCode || 400, { error: error.message || 'Failed to mark second-stage payment paid.' });
-  }
+async function handleAdminMarkSecondStageUnpaid(request, response) {
+  jsonResponse(response, 410, { error: 'Verified payments cannot be manually reversed. Use the official refund process if a refund is required.' });
   return true;
 }
 
@@ -1762,6 +1763,8 @@ async function resolveSoftwareRequestProduct(admin, row, requestId) {
 
 async function handleAdminCreateSoftwarePaymentLink(request, response) {
   if (request.method !== 'POST') { jsonResponse(response, 405, { error: 'Method Not Allowed' }); return true; }
+  let creationLockKey = '';
+  let creationLockAcquired = false;
   try {
     const admin = await requireAdmin(request);
     if (!admin) { jsonResponse(response, 403, { error: 'Administrator role is required.' }); return true; }
@@ -1770,13 +1773,28 @@ async function handleAdminCreateSoftwarePaymentLink(request, response) {
     const requestId = String(body?.requestId || '');
     const rupees = Number(body?.amountRupees);
     if (!/^[0-9a-f-]{36}$/i.test(requestId)) { jsonResponse(response, 400, { error: 'Invalid software request reference.' }); return true; }
+    creationLockKey = 'software:' + requestId;
+    if (paymentLinkCreationLocks.has(creationLockKey)) {
+      jsonResponse(response, 409, { error: 'A software payment link is already being created for this request. Wait a moment and refresh.' });
+      return true;
+    }
+    paymentLinkCreationLocks.add(creationLockKey);
+    creationLockAcquired = true;
     if (!Number.isFinite(rupees) || rupees <= 0 || !Number.isSafeInteger(Math.round(rupees * 100))) { jsonResponse(response, 400, { error: 'Enter a valid price greater than zero.' }); return true; }
     const amountPaise = Math.round(rupees * 100);
-    const loaded = await supabaseRequest(admin.token, 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,title,body,request_type,software_product_id,software_status,quoted_price_paise,software_payment_link,user_id,admin_reply&limit=1', { timeoutMs: 12000 });
+    const loaded = await supabaseRequest(admin.token, 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,title,body,request_type,software_product_id,software_status,quoted_price_paise,software_payment_link,software_payment_link_id,user_id,admin_reply&limit=1', { timeoutMs: 12000 });
     if (!loaded.ok) { jsonResponse(response, 502, { error: 'Software request could not be loaded.' }); return true; }
     const rows = await loaded.json(); const row = rows?.[0];
     if (!row || row.request_type !== 'software_requirement') { jsonResponse(response, 404, { error: 'Software customer request was not found. Refresh the customer request list and retry.' }); return true; }
     if (['paid','delivered','cancelled'].includes(String(row.software_status || '').toLowerCase())) { jsonResponse(response, 409, { error: 'A payment link cannot be generated for this request status.' }); return true; }
+    if (row.software_payment_link_id) {
+      const previousLink = await razorpayApi('payment_links/' + encodeURIComponent(row.software_payment_link_id));
+      const previousStatus = String(previousLink?.status || '').toLowerCase();
+      if (!['expired', 'cancelled'].includes(previousStatus)) {
+        jsonResponse(response, 409, { error: previousStatus === 'paid' ? 'Razorpay reports this payment link as paid. Wait for automatic verification; do not create another link.' : 'An active Razorpay payment link already exists. Use the existing link or wait until it expires before creating another.' });
+        return true;
+      }
+    }
     const link = await razorpayApi('payment_links', { method:'POST', body:{
       amount: amountPaise, currency:'INR', accept_partial:false,
       description: String(row.title || 'Software purchase').slice(0,240),
@@ -1790,9 +1808,16 @@ async function handleAdminCreateSoftwarePaymentLink(request, response) {
     }
     const paymentLinkId=String(link?.id||''); if(!/^plink_[A-Za-z0-9]+$/.test(paymentLinkId)){jsonResponse(response,502,{error:'Razorpay did not return a valid payment-link reference.'});return true;} const paymentMessage='Your software quote is ready. Use the secure Razorpay Pay now link in My Account → Your orders to complete payment: '+paymentUrl; const priorReply=String(row.admin_reply||'').trim(); const patch={ quoted_price_paise:amountPaise, software_payment_link:paymentUrl, software_payment_link_id:paymentLinkId, software_status:'awaiting_payment', status:'waiting_for_customer', admin_reply:paymentMessage, updated_at:new Date().toISOString() };
     const saved=await supabaseRequest(admin.token,'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,quoted_price_paise,software_payment_link,software_status,status',{method:'PATCH',prefer:'return=representation',body:patch,timeoutMs:12000});
-    if(!saved.ok){jsonResponse(response,502,{error:'Payment link was created, but could not be saved to the request. Check Razorpay before retrying.'});return true;}
-    jsonResponse(response,200,{item:(await saved.json())?.[0]||null,paymentLink:paymentUrl});
+    if(!saved.ok){await cancelUnattachedRazorpayPaymentLink(paymentLinkId);jsonResponse(response,502,{error:'Payment link was created, but could not be saved to the request. The new Razorpay link was cancelled where possible.'});return true;}
+    const savedRows=await saved.json();
+    if(!Array.isArray(savedRows)||savedRows.length!==1||savedRows[0]?.software_payment_link_id!==paymentLinkId){
+      await cancelUnattachedRazorpayPaymentLink(paymentLinkId);
+      jsonResponse(response,409,{error:'The software payment link was not attached to the request. The new Razorpay link was cancelled where possible; refresh before retrying.'});
+      return true;
+    }
+    jsonResponse(response,200,{item:savedRows[0],paymentLink:paymentUrl});
   } catch(error) { jsonResponse(response,error.statusCode || (error.code==='RAZORPAY_UPSTREAM'?502:400),{error:error.message||'Could not create the software payment link.'}); }
+  finally { if (creationLockKey) paymentLinkCreationLocks.delete(creationLockKey); }
   return true;
 }
 
@@ -1818,7 +1843,7 @@ async function handleAdminVerifySoftwarePayment(request, response) {
     if (String(link?.status||'').toLowerCase() !== 'paid' || Number(link?.amount) !== expected || Number(link?.amount_paid) !== expected) {
       jsonResponse(response, 409, { error: 'Razorpay does not confirm full payment for the quoted amount yet.', paymentStatus:String(link?.status||'unknown') }); return true;
     }
-    const patch = { software_status:'paid', status:'in_review', admin_reply:'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.', updated_at:new Date().toISOString() };
+    const patch = { software_status:'paid', status:'in_review', software_payment_verified_at:new Date().toISOString(), admin_reply:'Payment received and verified by Razorpay. We will prepare your software and add the secure download here.', updated_at:new Date().toISOString() };
     const saved = await supabaseRequest(admin.token, 'rest/v1/forum_customer_requests?id=eq.'+encodeURIComponent(requestId)+'&select=id,software_status,status,quoted_price_paise', { method:'PATCH', prefer:'return=representation', body:patch, timeoutMs:12000 });
     if (!saved.ok) { jsonResponse(response, 502, { error: 'Payment was verified by Razorpay, but the request status could not be saved. Refresh and retry verification.' }); return true; }
     jsonResponse(response, 200, { verified:true, item:(await saved.json())?.[0]||null });
@@ -2780,6 +2805,19 @@ async function handleDtcReference(request, response) {
 }
 
 async function handleApi(request, response, url) {
+  if (url.pathname === '/api/webhooks/razorpay') return handleRazorpayWebhook(request, response, {
+    webhookSecret: razorpayWebhookSecret,
+    serviceRoleAvailable: Boolean(supabaseServiceRoleKey),
+    razorpayConfigured: hasRazorpayConfig(),
+    serviceToken,
+    supabaseRequest,
+    razorpayApi,
+    paymentProof,
+    createCustomerOrderNotification,
+    sendTelegramAdminMessage,
+    triggerNotificationWorker,
+    jsonResponse
+  });
   if (url.pathname === '/api/dtc-reference') return handleDtcReference(request, response);
   if (url.pathname === '/api/health') { jsonResponse(response, 200, { configured: hasSafeSupabaseConfig, paymentConfigured: paymentsConfigured(), paymentReadiness: paymentReadinessChecks() }); return true; }
   if (url.pathname === '/api/site-content') return handlePublicSiteContent(request, response);

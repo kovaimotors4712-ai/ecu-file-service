@@ -1,6 +1,10 @@
 -- Permanently delete Admin-selected customer requests.
 -- Associated private request messages are removed by the existing ON DELETE CASCADE FK.
 -- An unsettled Razorpay payment link must be cancelled or expire before the request can be deleted.
+
+-- Required by the payment-history deletion guard below; keep this before function creation.
+alter table public.forum_customer_requests
+  add column if not exists software_payment_verified_at timestamptz;
 CREATE OR REPLACE FUNCTION public.efsi_admin_delete_customer_request(p_request_id uuid)
 RETURNS void
 LANGUAGE plpgsql
