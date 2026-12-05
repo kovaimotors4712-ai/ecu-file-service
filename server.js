@@ -1033,6 +1033,7 @@ async function handleAdminCreateSecondStagePaymentLink(request, response) {
     });
 
     const paymentLinkUrl = String(plinkRes?.short_url || plinkRes?.url || '').trim();
+    if (!/^plink_[A-Za-z0-9]+$/.test(String(plinkRes?.id || ''))) throw Object.assign(new Error('Razorpay did not return a valid Payment Link reference.'), { statusCode: 502 });
     try {
       const parsedUrl = new URL(paymentLinkUrl);
       if (!paymentLinkUrl || parsedUrl.protocol !== 'https:' || !/(?:^|\.)(?:rzp\.io|razorpay\.com)$/i.test(parsedUrl.hostname) || parsedUrl.username || parsedUrl.password) {
