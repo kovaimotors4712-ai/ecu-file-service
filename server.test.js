@@ -2273,7 +2273,7 @@ test('software requests expose an explicit pay and verified-download workflow', 
   const grants = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261024_grant_site_announcement_delete_service_role.sql'), 'utf8');
   assert.match(admin, /Add the payment link before this status/);
   assert.match(admin, /Mark the request Paid only after verifying payment/);
-  assert.match(admin, /Upload a private software file before marking Delivered/);
+  assert.match(admin, /Upload a private software file or add an HTTPS download link before marking Delivered/);
   assert.match(admin, /patch\.status=softwareStatus\.value==='awaiting_payment'\?'waiting_for_customer'/);
   assert.match(customer, /Payment required/);
   assert.match(customer, /Payment verified/);
@@ -2395,7 +2395,8 @@ test('private software delivery requires customer ownership and a delivered file
   assert.match(serverSource, /storage\/v1\/object\/sign\/private-ecu-files/);
   assert.match(serverSource, /url\.pathname === '\/api\/customer\/software-download'/);
   assert.match(adminSource, /Upload private software file/);
-  assert.match(adminSource, /software_delivery_path:objectPath/);
+  assert.match(serverSource, /software_delivery_path: objectPath/);
+  assert.match(serverSource, /api\/admin\/software-requests\/upload-file/);
   assert.match(customerSource, /api\/customer\/software-download/);
   assert.match(customerSource, /Download your file/);
   assert.match(migrationSource, /software_delivery_path text/);
