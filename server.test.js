@@ -3317,7 +3317,7 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
       const url=new URL('https://mock.local/'+route),method=options.method||'GET';
       const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
-        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
         return response(200,row?[{...row}]:[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
@@ -3325,7 +3325,7 @@ test('Razorpay second-stage Payment Link moves the order to Processing only afte
         ledger.set(body.event_id,{...body});return response(201,[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
-        const id=url.searchParams.get('event_id')?.replace(/^eq\\./,'');const row=ledger.get(id);
+        const id=url.searchParams.get('event_id')?.replace(/^eq\./,'');const row=ledger.get(id);
         if(!row)return response(200,[]);
 Object.assign(row,body);return response(200,[{...row}]);
       }
@@ -3377,7 +3377,7 @@ test('Razorpay payment.captured webhook finalizes the first File Verification pa
       const url=new URL('https://mock.local/'+route),method=options.method||'GET';
       const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
-        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
         return response(200,row?[{...row}]:[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
@@ -3385,7 +3385,7 @@ test('Razorpay payment.captured webhook finalizes the first File Verification pa
         ledger.set(body.event_id,{...body});return response(201,[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
-        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
         if(!row)return response(200,[]);
         Object.assign(row,body);return response(200,[{...row}]);
       }
@@ -3434,7 +3434,7 @@ test('Razorpay payment.captured webhook finalizes Advertising quote payment thro
       const url=new URL('https://mock.local/'+route),method=options.method||'GET';
       const body=typeof options.body==='string'?JSON.parse(options.body):options.body;
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='GET'){
-        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
         return response(200,row?[{...row}]:[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='POST'){
@@ -3442,7 +3442,7 @@ test('Razorpay payment.captured webhook finalizes Advertising quote payment thro
         ledger.set(body.event_id,{...body});return response(201,[]);
       }
       if(url.pathname==='/rest/v1/razorpay_webhook_events'&&method==='PATCH'){
-        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\\./,''));
+        const row=ledger.get(url.searchParams.get('event_id')?.replace(/^eq\./,''));
         if(!row)return response(200,[]);
         Object.assign(row,body);return response(200,[{...row}]);
       }
