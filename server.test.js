@@ -2628,7 +2628,7 @@ test('admin order rendering loads revision notifications before displaying revis
   assert.match(source, /backend\.rest\('notifications\?select=order_id,message,created_at&order=created_at\.desc&limit=500'\)/);
   assert.match(source, /adminOrderNotifications = Array\.isArray\(revisionNotifications\) \? revisionNotifications : \[\]/);
   assert.match(source, /Array\.isArray\(adminOrderNotifications\)/);
-  assert.match(html, /admin\.js\?v=20261205-revision-notification-loader/);
+  assert.ok(html.includes('admin.js?v=20261205-revision-notification-loader'));
 });
 
 test('admin dashboard validates its access token and loads sections independently', () => {
