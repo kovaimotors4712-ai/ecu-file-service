@@ -1363,8 +1363,7 @@ test('Resend outbox sends event-specific email to Admin and customer idempotentl
     'Payment Confirmed – ECU File Service India','Payment received – ECU File Service India'
   ]);
   assert.ok(state.resendRequests.every(item => /^efsi\/.+\/(?:admin|customer)$/.test(item.headers['Idempotency-Key'])));
-  const bodies = state.resendRequests.map(item => item.body.html).join('
-');
+  const bodies = state.resendRequests.map(item => item.body.html).join('\\n');
   assert.match(bodies, new RegExp(paid.verify.payload.orderId));
   assert.match(bodies, /PAID/);
   assert.match(bodies, /₹99\.00/);
@@ -1394,8 +1393,7 @@ test('Airbag Crash Clear order captures module details and sends event emails to
   assert.equal(order.module_details,'Autoliv SRS module, P/N 123456789');
   await flushNotificationOutbox();
   assert.equal(state.resendCalls,4);
-  const html = state.resendRequests.map(item=>item.body.html).join('
-');
+  const html = state.resendRequests.map(item=>item.body.html).join('\\n');
   assert.match(html,/AIRBAG/);
   assert.match(html,/Autoliv SRS module, P\/N 123456789/);
   assert.doesNotMatch(html,/undefined|null/);
@@ -1453,8 +1451,7 @@ test('cleanup removes an expired file with no remaining references', async () =>
 });
 
 test('static source contains real Realtime subscriptions and no polling/deprecated file payload path', () => {
-  const files = ['auth.js','app.js','admin.js','server.js'].map(name => fs.readFileSync(path.join(__dirname,name),'utf8')).join('
-');
+  const files = ['auth.js','app.js','admin.js','server.js'].map(name => fs.readFileSync(path.join(__dirname,name),'utf8')).join('\\n');
   const term = (code) => String.fromCharCode(...code);
   const forbidden = [term([102,105,108,101,84,111,66,97,115,101,54,52]), term([102,105,108,101,66,97,115,101,54,52])];
   for (const value of forbidden) assert.equal(files.toLowerCase().includes(value.toLowerCase()),false,value);
