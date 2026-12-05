@@ -1850,7 +1850,7 @@ test('SEO: duplicate /index.html homepage permanently redirects to the canonical
 
 test('regression test: index.html references auth.js with version parameter and server serves static assets correctly', async () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('auth.js?v=20261205-file-revision-latest-result'));
+  assert.ok(indexHtml.includes('auth.js?v=20261205-admin-customer-orders'));
   assert.ok(indexHtml.includes('app.js?v=20261025-homepage-order'));
   assert.ok(indexHtml.includes('supabase.js?v=ba583d0'));
 });
@@ -2032,9 +2032,9 @@ test('payment finalization and notification failures are visible in safe operati
 test('updated customer and admin scripts use cache-busted recovery assets', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const adminSource = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261205-file-revision-latest-result/);
+  assert.match(indexSource, /auth\.js\?v=20261205-admin-customer-orders/);
   assert.match(indexSource, /app\.js\?v=20261025-homepage-order/);
-  assert.ok(adminSource.includes('auth.js?v=20261205-file-revision-workflow'));
+  assert.ok(adminSource.includes('auth.js?v=20261205-admin-customer-orders'));
 });
 
 test('saved checkout shows immediate payment-check feedback and bounded recovery timeouts', () => {
@@ -2047,7 +2047,7 @@ test('saved checkout shows immediate payment-check feedback and bounded recovery
   assert.match(authSource, /Loading the saved checkout timed out/);
   assert.match(authSource, /No new payment was started/);
   const indexSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.match(indexSource, /auth\.js\?v=20261205-file-revision-latest-result/);
+  assert.match(indexSource, /auth\.js\?v=20261205-admin-customer-orders/);
 });
 test('second-stage trigger permits normal first-stage paid-order inserts with default pending state', () => {
   const migration = fs.readFileSync(path.join(__dirname, 'supabase/migrations/20261017_fix_second_stage_insert_guard.sql'), 'utf8');
@@ -2469,7 +2469,7 @@ test('customer private requests have hide-from-history controls and readable acc
   assert.match(css, /#customer-private-request-list \.customer-request-delete[\s\S]*?background:#8b1e1e !important/);
   assert.match(css, /#customer-private-request-history-toggle[\s\S]*?color:#101916 !important/);
   assert.match(html, /styles\.css\?v=20261204-homepage-conversion/);
-  assert.match(html, /auth\.js\?v=20261205-file-revision-latest-result/);
+  assert.match(html, /auth\.js\?v=20261205-admin-customer-orders/);
   assert.match(migration, /user_id = auth\.uid\(\)/);
   assert.match(migration, /software_payment_link_id is not null/);
   assert.match(migration, /Use Hide from history instead/);
@@ -2513,7 +2513,7 @@ test('customer account hides sign-in controls after successful login and shows s
   assert.match(customer, /You’re signed in/);
   assert.match(customer, /My account · Signed in/);
   assert.match(customer, /Account confirmed\. You’re signed in and can view your orders below\./);
-  assert.match(html, /auth\.js\?v=20261205-file-revision-latest-result/);
+  assert.match(html, /auth\.js\?v=20261205-admin-customer-orders/);
 });
 
 
@@ -2712,7 +2712,7 @@ test('admin dashboard validates its access token and loads sections independentl
   assert.match(admin, /administrator session could not be refreshed/i);
   assert.match(admin, /const memberTask = loadMembers\(\)\.then\(\(\) => loadAdminCustomerRequests\(\)\);/);
   assert.match(admin, /await Promise\.allSettled\(dashboardTasks\);/);
-  assert.match(html, /auth\.js\?v=20261205-file-revision-workflow/);
+  assert.match(html, /auth\.js\?v=20261205-admin-customer-orders/);
   assert.ok(html.includes('admin.js?v=20261205-revision-status-display'));
 });
 
