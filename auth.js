@@ -572,7 +572,6 @@
   const refreshMemberInboxOnReturn=()=>{if(dialog.open&&session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}};
   window.addEventListener('focus',refreshMemberInboxOnReturn);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMemberInboxOnReturn();});
-  window.setInterval(()=>{if(session?.user?.id&&!isAdminAccount()){loadCustomerPrivateRequests();loadCustomerNotifications();}},45000);
   const form = document.querySelector('#auth-form');
   const resetForm = document.querySelector('#auth-reset-form');
   const message = document.querySelector('.account-message');
